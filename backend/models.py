@@ -1,17 +1,20 @@
-from sqlalchemy import Column, String, Integer, ForeignKey
+from sqlalchemy import Column, String, Integer, ForeignKey, DateTime
 from sqlalchemy.orm import relationship
-from database import Base
+from database import Base, EncryptedString
+from datetime import datetime
 
 class User(Base):
     __tablename__ = "users"
 
     id = Column(String, primary_key=True, index=True)
-    spotify_token = Column(String, nullable=True)
-    spotify_refresh_token = Column(String, nullable=True)
-    youtube_token = Column(String, nullable=True)
-    youtube_refresh_token = Column(String, nullable=True)
+    spotify_token = Column(EncryptedString, nullable=True)
+    spotify_refresh_token = Column(EncryptedString, nullable=True)
+    youtube_token = Column(EncryptedString, nullable=True)
+    youtube_refresh_token = Column(EncryptedString, nullable=True)
     spotify_username = Column(String, nullable=True)
     spotify_profile_image = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    last_seen_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
 class TransferHistory(Base):
     __tablename__ = "transfer_history"

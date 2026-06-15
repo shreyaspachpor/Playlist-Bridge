@@ -9,14 +9,8 @@ import CommandPalette from './components/CommandPalette';
 // Configure backend API base URL dynamically based on environment
 const API_BASE = import.meta.env.VITE_API_URL || '';
 axios.defaults.baseURL = API_BASE;
+axios.defaults.withCredentials = true;
 
-// Initialize or retrieve a unique user ID for session isolation
-let userId = localStorage.getItem('playlistbridge_user_id');
-if (!userId) {
-  userId = 'user_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-  localStorage.setItem('playlistbridge_user_id', userId);
-}
-axios.defaults.headers.common['X-User-ID'] = userId;
 
 
 export default function App() {
@@ -370,6 +364,10 @@ export default function App() {
         .then(res => {
           setAuthLoading(false);
           setYtDeviceCodeInfo(res.data);
+          
+          if (res.data && res.data.verification_url) {
+            window.open(res.data.verification_url, '_blank');
+          }
           
           const deviceCode = res.data.device_code;
           ytPollRef.current = setInterval(async () => {

@@ -86,11 +86,8 @@
         try {
           const apiBase = localStorage.getItem('api_base_url') || '';
           const exchangeUrl = `${apiBase}/api/auth/spotify/callback-exchange?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
-          const userId = localStorage.getItem('playlistbridge_user_id') || '';
           const response = await fetch(exchangeUrl, {
-            headers: {
-              'X-User-ID': userId
-            }
+            credentials: 'include'
           });
           
           if (!response.ok) {

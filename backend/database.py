@@ -53,3 +53,72 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+import logging
+logger = logging.getLogger("server")
+
+# Load or generate encryption key
+ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY")
+if not ENCRYPTION_KEY:
+    key_file = os.path.join(os.path.dirname(__file__), ".encryption_key")
+    if os.path.exists(key_file):
+        try:
+            with open(key_file, "r") as f:
+                ENCRYPTION_KEY = f.read().strip()
+        except Exception as e:
+            logger.warning(f"Could not read local encryption key file: {e}")
+    
+    if not ENCRYPTION_KEY:
+        try:
+            from cryptography.fernet import Fernet
+            ENCRYPTION_KEY = Fernet.generate_key().decode()
+            with open(key_file, "w") as f:
+                f.write(ENCRYPTION_KEY)
+            logger.info("Generated a new persistent local encryption key in backend/.encryption_key")
+        except Exception as e:
+            logger.warning(f"Could not generate/save local encryption key: {e}")
+            ENCRYPTION_KEY = "fallback_encryption_key_needs_to_be_32_bytes_long="
+
+from cryptography.fernet import Fernet
+from sqlalchemy import TypeDecorator, String
+
+try:
+    fernet = Fernet(ENCRYPTION_KEY.encode())
+except Exception as e:
+    logger.error(f"Invalid encryption key: {e}")
+    fernet = None
+
+def encrypt_token(plain_text: str) -> str:
+    if not plain_text or not fernet:
+        return plain_text
+    try:
+        return fernet.encrypt(plain_text.encode()).decode()
+    except Exception as e:
+        logger.error(f"Failed to encrypt token: {e}")
+        return plain_text
+
+def decrypt_token(cipher_text: str) -> str:
+    if not cipher_text or not fernet:
+        return cipher_text
+    try:
+        if cipher_text.startswith("gAAAA"):
+            return fernet.decrypt(cipher_text.encode()).decode()
+    except Exception as e:
+        logger.error(f"Failed to decrypt token: {e}")
+    return cipher_text
+
+class EncryptedString(TypeDecorator):
+    """SQLAlchemy TypeDecorator that automatically encrypts values on write and decrypts on read."""
+    impl = String
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        return encrypt_token(value)
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return decrypt_token(value)

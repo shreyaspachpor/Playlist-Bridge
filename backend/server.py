@@ -24,14 +24,50 @@ logger = logging.getLogger("server")
 
 app = FastAPI(title="PlaylistBridge API Server")
 
-# Add CORS Middleware to enable communication with the React frontend
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
+
+limiter = Limiter(key_func=get_remote_address)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://127.0.0.1:5173").strip()
+origins = [
+    "https://127.0.0.1:5173",
+    "https://localhost:5173",
+    "http://localhost:5173",
+    "https://localhost:3000",
+    "https://playlist-bridge-three.vercel.app",
+]
+if FRONTEND_URL and FRONTEND_URL not in origins:
+    origins.append(FRONTEND_URL)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, restrict this to your Vite domain
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self' https://api.spotify.com https://accounts.spotify.com https://www.googleapis.com https://lh3.googleusercontent.com; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "connect-src 'self' https://api.spotify.com https://accounts.spotify.com https://www.googleapis.com https://api-inference.huggingface.co; "
+        "img-src 'self' data: https:; "
+        "frame-ancestors 'none';"
+    )
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains; preload"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
 
 def sync_youtube_oauth_file(db_user):
     """Reconstruct oauth.json file from database credentials if needed (no-op in multi-user mode)."""
@@ -201,6 +237,14 @@ def startup_db():
                 logger.info("Adding spotify_profile_image column to users table...")
                 conn.execute(text("ALTER TABLE users ADD COLUMN spotify_profile_image VARCHAR"))
                 needs_commit = True
+            if "created_at" not in user_columns:
+                logger.info("Adding created_at column to users table...")
+                conn.execute(text("ALTER TABLE users ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
+                needs_commit = True
+            if "last_seen_at" not in user_columns:
+                logger.info("Adding last_seen_at column to users table...")
+                conn.execute(text("ALTER TABLE users ADD COLUMN last_seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
+                needs_commit = True
             if needs_commit:
                 conn.commit()
     except Exception as e:
@@ -230,11 +274,53 @@ def startup_db():
     finally:
         db.close()
 
-def get_user_id(request: Request) -> str:
-    user_id = request.headers.get("x-user-id")
-    if not user_id:
-        return "alex_rivers"
-    return user_id
+def get_session_user(request: Request, response: Response, db: Session = Depends(get_db)) -> models.User:
+    from datetime import datetime, timedelta
+    session_id = request.cookies.get("playlistbridge_session")
+    user = None
+    if session_id:
+        user = db.query(models.User).filter(models.User.id == session_id).first()
+    
+    # Expire after 72 hours of inactivity
+    if user:
+        # Avoid timezone-naive vs timezone-aware issues (datetime.utcnow is naive)
+        last_seen = user.last_seen_at or user.created_at
+        if last_seen and datetime.utcnow() - last_seen > timedelta(hours=72):
+            logger.info(f"Session {session_id} expired due to inactivity. Deleting user record.")
+            db.delete(user)
+            db.commit()
+            user = None
+            response.delete_cookie("playlistbridge_session")
+        else:
+            user.last_seen_at = datetime.utcnow()
+            db.commit()
+            db.refresh(user)
+    
+    if not user:
+        session_id = secrets.token_urlsafe(32)
+        user = models.User(
+            id=session_id,
+            spotify_token=None,
+            spotify_refresh_token=None,
+            youtube_token=None,
+            youtube_refresh_token=None
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        
+        # Set HttpOnly session cookie
+        response.set_cookie(
+            key="playlistbridge_session",
+            value=session_id,
+            httponly=True,
+            secure=True,
+            samesite="none",
+            max_age=31536000 # 1 year
+        )
+        logger.info(f"Generated new secure cryptographic session: {session_id}")
+    return user
+
 
 # SPOTIFY API CONFIGURATION
 SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID", "").strip()
@@ -353,7 +439,8 @@ def is_youtube_sandbox():
 # ----------------- AUTH ROUTING -----------------
 
 @app.get("/api/auth/spotify")
-def spotify_login():
+@limiter.limit("10/minute")
+def spotify_login(request: Request):
     """Redirects popup window to Spotify login."""
     if is_spotify_sandbox():
         raise HTTPException(
@@ -388,19 +475,25 @@ def spotify_login():
 
 
 @app.get("/api/auth/spotify/callback-exchange")
+@limiter.limit("10/minute")
 async def spotify_callback_exchange(
     code: str,
     state: str,
     request: Request,
     resp: Response,          # ← renamed from 'response' to 'resp'
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_session_user)
 ):
     if is_spotify_sandbox():
         raise HTTPException(status_code=500, detail="Spotify Client credentials are not configured. Please check settings.")
 
     expected_state = request.cookies.get(SPOTIFY_STATE_COOKIE)
     if not expected_state or not secrets.compare_digest(expected_state, state):
-        logger.warning("Spotify OAuth state validation failed (cookie missing or mismatched). Proceeding in development mode.")
+        logger.error("Spotify OAuth state validation failed (cookie missing or mismatched). Raising HTTP 400 Bad Request.")
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid state parameter. Possible Cross-Site Request Forgery (CSRF) attack."
+        )
 
     logger.info("Exchanging Spotify authentication code for access tokens.")
 
@@ -424,9 +517,8 @@ async def spotify_callback_exchange(
     access_token = token_data.get("access_token")
     refresh_token = token_data.get("refresh_token")
 
-    user_id = get_user_id(request)
     # Clear playlists cache so the new user's real playlists are fetched immediately
-    cache_delete(f"playlists:{user_id}")
+    cache_delete(f"playlists:{user.id}")
 
     resp.delete_cookie(SPOTIFY_STATE_COOKIE)     # ← now uses 'resp' correctly
 
@@ -449,17 +541,12 @@ async def spotify_callback_exchange(
     except Exception as e:
         logger.warning(f"Failed to fetch profile during callback exchange: {e}")
 
-    user = db.query(models.User).filter(models.User.id == user_id).first()
-    if not user:
-        user = models.User(id=user_id)
-        db.add(user)
-    if user:
-        user.spotify_token = access_token
-        if refresh_token:
-            user.spotify_refresh_token = refresh_token
-        user.spotify_username = username
-        user.spotify_profile_image = profile_image
-        db.commit()
+    user.spotify_token = access_token
+    if refresh_token:
+        user.spotify_refresh_token = refresh_token
+    user.spotify_username = username
+    user.spotify_profile_image = profile_image
+    db.commit()
 
     return {
         "token": access_token,
@@ -536,23 +623,15 @@ import base64  # add to your existing imports at the top
 
 
 @app.get("/api/auth/me")
-async def get_current_user(request: Request, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+async def get_current_user(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """
     Check if the current session user has a valid Spotify token.
-    Checks the database user record for 'x-user-id' first,
-    falling back to the incoming Authorization header.
     Automatically refreshes the token behind the scenes if expired or invalid.
     """
-    user_id = get_user_id(request)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
-    
     token = None
     if user and user.spotify_token:
         token = user.spotify_token
-    else:
-        auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
-            token = auth_header.split(" ")[1]
             
     if not token or token.startswith("mock_"):
         # If no real token is available, we are not connected
@@ -578,9 +657,6 @@ async def get_current_user(request: Request, db: Session = Depends(get_db)):
         profile_image = images[0].get("url") if (images and len(images) > 0) else None
         
         # Save profile info to DB
-        if not user:
-            user = models.User(id=user_id)
-            db.add(user)
         user.spotify_username = display_name
         user.spotify_profile_image = profile_image
         if not user.spotify_token:
@@ -625,7 +701,7 @@ async def get_current_user(request: Request, db: Session = Depends(get_db)):
                     user.spotify_refresh_token = new_refresh_token
                 db.commit()
                 
-                cache_delete(f"playlists:{user_id}")
+                cache_delete(f"playlists:{user.id}")
                 logger.info("Successfully auto-refreshed Spotify access token.")
                 
                 # Retrieve profile with new access token
@@ -661,19 +737,18 @@ async def get_current_user(request: Request, db: Session = Depends(get_db)):
         user.spotify_token = None
         user.spotify_refresh_token = None
         db.commit()
-        cache_delete(f"playlists:{user_id}")
+        cache_delete(f"playlists:{user.id}")
 
     return {"connected": False, "username": None, "profile_image": None}
 
 
 @app.post("/api/auth/spotify/refresh")
-async def spotify_refresh_token_endpoint(request: Request, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+async def spotify_refresh_token_endpoint(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """
     Uses the stored refresh_token to obtain a new Spotify access token.
     Returns { token: str }
     """
-    user_id = get_user_id(request)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user or not user.spotify_refresh_token or user.spotify_refresh_token.startswith("mock_"):
         raise HTTPException(
             status_code=401,
@@ -713,28 +788,27 @@ async def spotify_refresh_token_endpoint(request: Request, db: Session = Depends
 
     db = database.SessionLocal()
     try:
-        user = db.query(models.User).filter(models.User.id == "alex_rivers").first()
-        if user:
-            user.spotify_token = new_access_token
+        db_user = db.query(models.User).filter(models.User.id == user.id).first()
+        if db_user:
+            db_user.spotify_token = new_access_token
             if new_refresh_token:
-                user.spotify_refresh_token = new_refresh_token
+                db_user.spotify_refresh_token = new_refresh_token
             db.commit()
     finally:
         db.close()
 
-    cache_delete(f"playlists:{user_id}")
+    cache_delete(f"playlists:{user.id}")
     logger.info("Spotify access token refreshed and saved to database.")
     return {"token": new_access_token}
 
 
 @app.post("/api/auth/spotify/logout")
-def spotify_logout(request: Request, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def spotify_logout(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """
     Clears Spotify tokens, username, and profile image from the database and invalidates playlist cache.
     Frontend should discard its local token after calling this.
     """
-    user_id = get_user_id(request)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
     if user:
         user.spotify_token = None
         user.spotify_refresh_token = None
@@ -743,8 +817,8 @@ def spotify_logout(request: Request, db: Session = Depends(get_db)):
         db.commit()
 
     # Clear all cached data for this user
-    cache_delete(f"playlists:{user_id}")
-    logger.info(f"Spotify session cleared for user {user_id}.")
+    cache_delete(f"playlists:{user.id}")
+    logger.info(f"Spotify session cleared for user {user.id}.")
 
     return {"success": True, "message": "Logged out of Spotify successfully."}
 
@@ -754,7 +828,8 @@ def spotify_logout(request: Request, db: Session = Depends(get_db)):
 sandbox_yt_authorized = False
 
 @app.get("/api/auth/youtube/device-code")
-async def youtube_device_code():
+@limiter.limit("10/minute")
+async def youtube_device_code(request: Request):
     """Starts Google Device OAuth flow. Falls back to mock sandbox if credentials fail or are placeholder."""
     if is_youtube_sandbox():
         logger.warning("YouTube credentials are placeholders/unset. Falling back to sandbox mock auth.")
@@ -799,16 +874,9 @@ async def youtube_device_code():
         }
 
 @app.get("/api/auth/youtube/poll")
-async def youtube_poll_device_code(device_code: str, request: Request, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+async def youtube_poll_device_code(request: Request, device_code: str, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """Polls Google OAuth to check if user authorized the device code. Handles mock device code."""
-    user_id = get_user_id(request)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
-    if not user:
-        user = models.User(id=user_id)
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-
     if device_code.startswith("mock_"):
         user.youtube_token = "mock_youtube_token"
         user.youtube_refresh_token = "mock_youtube_refresh_token"
@@ -853,33 +921,26 @@ async def youtube_poll_device_code(device_code: str, request: Request, db: Sessi
     
     db = database.SessionLocal()
     try:
-        user_id = get_user_id(request)
-        user = db.query(models.User).filter(models.User.id == user_id).first()
-        if not user:
-            user = models.User(id=user_id)
-            db.add(user)
-            db.commit()
-            db.refresh(user)
-        if user:
+        db_user = db.query(models.User).filter(models.User.id == user.id).first()
+        if db_user:
             # Save token string to database
             import json
-            user.youtube_token = json.dumps(token_data)
+            db_user.youtube_token = json.dumps(token_data)
             if "refresh_token" in token_data:
-                user.youtube_refresh_token = token_data["refresh_token"]
+                db_user.youtube_refresh_token = token_data["refresh_token"]
             db.commit()
             
             # Write to local file for ytmusicapi
-            sync_youtube_oauth_file(user)
+            sync_youtube_oauth_file(db_user)
     finally:
         db.close()
     
     return {"success": True, "token": token_data.get("access_token")}
 
 @app.get("/api/auth/youtube/me")
-def youtube_get_current_status(request: Request, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def youtube_get_current_status(request: Request, user: models.User = Depends(get_session_user)):
     """Checks if YouTube Music is connected."""
-    user_id = get_user_id(request)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user or not user.youtube_token:
         return {"connected": False, "username": None}
     
@@ -891,10 +952,9 @@ def youtube_get_current_status(request: Request, db: Session = Depends(get_db)):
         return {"connected": False, "username": None}
 
 @app.post("/api/auth/youtube/logout")
-def youtube_logout(request: Request, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def youtube_logout(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """Clears YouTube Music tokens from the database, deletes local oauth.json, and invalidates caches."""
-    user_id = get_user_id(request)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
     if user:
         user.youtube_token = None
         user.youtube_refresh_token = None
@@ -902,23 +962,48 @@ def youtube_logout(request: Request, db: Session = Depends(get_db)):
         
     # No file operations on oauth.json in multi-user mode
             
-    cache_delete(f"youtube_playlists:{user_id}")
-    logger.info(f"YouTube Music session cleared for {user_id}.")
+    cache_delete(f"youtube_playlists:{user.id}")
+    logger.info(f"YouTube Music session cleared for {user.id}.")
     return {"success": True, "message": "Logged out of YouTube Music successfully."}
 
 
-@app.get("/api/spotify/playlists", response_model=List[schemas.Playlist])
-async def get_spotify_playlists(request: Request, db: Session = Depends(get_db)):
-    """Fetch Spotify playlists, utilizing Redis cache first."""
-    auth_header = request.headers.get("Authorization")
-    if not auth_header or not auth_header.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Access token missing.")
+@app.delete("/api/auth/session")
+@limiter.limit("10/minute")
+def delete_session(request: Request, response: Response, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
+    """Deletes the user session from database, flushes redis cache, and deletes the session cookie."""
+    if user:
+        # Clear redis cache for this user
+        cache_delete(f"playlists:{user.id}")
+        cache_delete(f"youtube_playlists:{user.id}")
+        cache_delete(f"tracks:{user.id}")
         
-    token = auth_header.split(" ")[1]
+        # Delete transfer histories manually
+        histories = db.query(models.TransferHistory).filter(models.TransferHistory.user_id == user.id).all()
+        history_ids = [h.id for h in histories]
+        if history_ids:
+            db.query(models.TrackRecord).filter(models.TrackRecord.transfer_id.in_(history_ids)).delete(synchronize_session=False)
+            db.query(models.TransferHistory).filter(models.TransferHistory.user_id == user.id).delete(synchronize_session=False)
+        
+        # Delete user record from database
+        logger.info(f"Terminating and deleting session user {user.id} from database.")
+        db.delete(user)
+        db.commit()
+        
+    response.delete_cookie("playlistbridge_session")
+    return {"success": True, "message": "Session terminated successfully."}
+
+
+@app.get("/api/spotify/playlists", response_model=List[schemas.Playlist])
+@limiter.limit("60/minute")
+async def get_spotify_playlists(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
+    """Fetch Spotify playlists, utilizing Redis cache first."""
+    if not user or not user.spotify_token:
+        raise HTTPException(status_code=401, detail="Spotify not authenticated. Please link your account.")
+        
+    token = get_valid_spotify_token(user, db)
     
-    user_id = get_user_id(request)
     # Check cache first
-    cached_playlists = cache_get(f"playlists:{user_id}")
+    cached_playlists = cache_get(f"playlists:{user.id}")
     if cached_playlists:
         logger.info("Serving Spotify playlists from Redis cache.")
         return cached_playlists
@@ -974,18 +1059,18 @@ async def get_spotify_playlists(request: Request, db: Session = Depends(get_db))
             playlist_list.append(pl)
             
         # Write to cache (expires in 5 minutes)
-        cache_set(f"playlists:{user_id}", playlist_list, expire_seconds=300)
+        cache_set(f"playlists:{user.id}", playlist_list, expire_seconds=300)
         return playlist_list
 
 
 @app.get("/api/spotify/playlists/{playlist_id}/tracks", response_model=List[schemas.PlaylistTrack])
-async def get_playlist_tracks(playlist_id: str, request: Request):
+@limiter.limit("60/minute")
+async def get_playlist_tracks(playlist_id: str, request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """Fetch tracklists, inject fail templates dynamically for conflict resolution demo."""
-    auth_header = request.headers.get("Authorization")
-    if not auth_header or not auth_header.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Access token missing.")
+    if not user or not user.spotify_token:
+        raise HTTPException(status_code=401, detail="Spotify not authenticated. Please link your account.")
         
-    token = auth_header.split(" ")[1]
+    token = get_valid_spotify_token(user, db)
 
     # Check cache first
     cached_tracks = cache_get(f"tracks:{playlist_id}")
@@ -1140,10 +1225,9 @@ class CreateYoutubePlaylistRequest(BaseModel):
     description: Optional[str] = "Bridged from Spotify using PlaylistBridge"
 
 @app.post("/api/youtube/playlists")
-async def create_youtube_playlist(req: CreateYoutubePlaylistRequest, request: Request, db: Session = Depends(get_db)):
+@limiter.limit("60/minute")
+async def create_youtube_playlist(req: CreateYoutubePlaylistRequest, request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """Creates a YouTube Music playlist using the official YouTube Data API v3. Falls back to sandbox/mock if token is mock."""
-    user_id = get_user_id(request)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user or not user.youtube_token:
         raise HTTPException(status_code=401, detail="YouTube Music not authenticated. Please link your account.")
         
@@ -1194,10 +1278,9 @@ class MatchTrackRequest(BaseModel):
     duration: Optional[str] = None
 
 @app.post("/api/youtube/match-track")
-async def match_and_add_track(req: MatchTrackRequest, request: Request, db: Session = Depends(get_db)):
+@limiter.limit("60/minute")
+async def match_and_add_track(req: MatchTrackRequest, request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """Searches YouTube for a track, calculates match score, adds to playlist if high confidence. Handles mock authentication."""
-    user_id = get_user_id(request)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user or not user.youtube_token:
         raise HTTPException(status_code=401, detail="YouTube Music not authenticated. Please link your account.")
             
@@ -1447,15 +1530,13 @@ def parse_youtube_title(raw_title: str):
     # Fallback: return the whole title as-is, no artist
     return restore(protected), ""
 @app.get("/api/youtube/playlists")
-async def get_youtube_playlists(request: Request, db: Session = Depends(get_db)):
+@limiter.limit("60/minute")
+async def get_youtube_playlists(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """
     Fetch the authenticated user's YouTube Music playlists.
     Used as the SOURCE when transferring YouTube Music → Spotify.
     Falls back to sandbox mock playlists if YouTube credentials are not configured or token is mock.
     """
-    user_id = get_user_id(request)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
-
     if is_youtube_sandbox() or not user or not user.youtube_token or user.youtube_token.startswith("mock_"):
         logger.info("YouTube sandbox mode: returning mock YouTube playlists.")
         return SANDBOX_YOUTUBE_PLAYLISTS
@@ -1466,7 +1547,7 @@ async def get_youtube_playlists(request: Request, db: Session = Depends(get_db))
         logger.info("YouTube token unavailable, returning sandbox playlists.")
         return SANDBOX_YOUTUBE_PLAYLISTS
 
-    cache_key = f"youtube_playlists:{user_id}"
+    cache_key = f"youtube_playlists:{user.id}"
     cached = cache_get(cache_key)
     if cached:
         logger.info("Serving YouTube playlists from cache.")
@@ -1543,15 +1624,14 @@ async def get_youtube_playlists(request: Request, db: Session = Depends(get_db))
 
 
 @app.get("/api/youtube/playlists/{playlist_id}/items", response_model=List[schemas.PlaylistTrack])
-async def get_youtube_playlist_items(playlist_id: str, request: Request, db: Session = Depends(get_db)):
+@limiter.limit("60/minute")
+async def get_youtube_playlist_items(playlist_id: str, request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """
     Fetch and parse track items from a YouTube Music playlist.
     Extracts title/artist from video titles using parse_youtube_title().
     Used as the SOURCE track list for YouTube Music → Spotify transfers.
     Falls back to sandbox mock items if token is mock or sandbox.
     """
-    user_id = get_user_id(request)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
     
     # Sandbox fallback
     if is_youtube_sandbox() or playlist_id.startswith("ytpl_sandbox_") or not user or not user.youtube_token or user.youtube_token.startswith("mock_"):
@@ -1660,13 +1740,12 @@ class CreateSpotifyPlaylistRequest(BaseModel):
 
 
 @app.post("/api/spotify/playlists")
-async def create_spotify_playlist(req: CreateSpotifyPlaylistRequest, request: Request, db: Session = Depends(get_db)):
+@limiter.limit("60/minute")
+async def create_spotify_playlist(req: CreateSpotifyPlaylistRequest, request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """
     Creates a new Spotify playlist for the authenticated user.
     Used as the DESTINATION when transferring YouTube Music → Spotify.
     """
-    user_id = get_user_id(request)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user or not user.spotify_token:
         raise HTTPException(status_code=401, detail="Spotify not authenticated. Please link your account.")
 
@@ -1730,14 +1809,13 @@ class MatchSpotifyTrackRequest(BaseModel):
 
 
 @app.post("/api/spotify/match-track")
-async def match_and_add_spotify_track(req: MatchSpotifyTrackRequest, request: Request, db: Session = Depends(get_db)):
+@limiter.limit("60/minute")
+async def match_and_add_spotify_track(req: MatchSpotifyTrackRequest, request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """
     Searches Spotify for a track, scores candidates using the existing calculate_match_score(),
     and adds the best match to the destination Spotify playlist.
     Used for YouTube Music → Spotify transfers.
     """
-    user_id = get_user_id(request)
-    user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user or not user.spotify_token:
         raise HTTPException(status_code=401, detail="Spotify not authenticated. Please link your account.")
 
@@ -1897,22 +1975,22 @@ async def match_and_add_spotify_track(req: MatchSpotifyTrackRequest, request: Re
 
 
 @app.get("/api/history", response_model=List[schemas.TransferHistory])
-def get_migration_history(request: Request, db: Session = Depends(get_db)):
+@limiter.limit("60/minute")
+def get_migration_history(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """Fetch previous migration records from database."""
-    user_id = get_user_id(request)
-    histories = db.query(models.TransferHistory).filter(models.TransferHistory.user_id == user_id).order_by(models.TransferHistory.id.desc()).all()
+    histories = db.query(models.TransferHistory).filter(models.TransferHistory.user_id == user.id).order_by(models.TransferHistory.id.desc()).all()
     return histories
 
 
 @app.delete("/api/history")
-def clear_migration_history(request: Request, db: Session = Depends(get_db)):
+@limiter.limit("60/minute")
+def clear_migration_history(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """Delete all migration history records and associated track records from database."""
     logger.info("Clearing all migration history records from database.")
-    user_id = get_user_id(request)
     try:
-        history_ids = [h.id for h in db.query(models.TransferHistory).filter(models.TransferHistory.user_id == user_id).all()]
+        history_ids = [h.id for h in db.query(models.TransferHistory).filter(models.TransferHistory.user_id == user.id).all()]
         db.query(models.TrackRecord).filter(models.TrackRecord.transfer_id.in_(history_ids)).delete(synchronize_session=False)
-        db.query(models.TransferHistory).filter(models.TransferHistory.user_id == user_id).delete(synchronize_session=False)
+        db.query(models.TransferHistory).filter(models.TransferHistory.user_id == user.id).delete(synchronize_session=False)
         db.commit()
         return {"success": True, "message": "Migration logs cleared successfully."}
     except Exception as e:
@@ -1922,15 +2000,15 @@ def clear_migration_history(request: Request, db: Session = Depends(get_db)):
 
 
 @app.post("/api/history", response_model=schemas.TransferHistory)
-def save_migration_record(history: schemas.TransferHistoryCreate, request: Request, db: Session = Depends(get_db)):
+@limiter.limit("60/minute")
+def save_migration_record(history: schemas.TransferHistoryCreate, request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """Persist completed migration reports to PostgreSQL database."""
     logger.info(f"Saving completed migration record: {history.playlist_name}")
-    user_id = get_user_id(request)
     
     # Save root item
     db_history = models.TransferHistory(
         id=history.id,
-        user_id=user_id,
+        user_id=user.id,
         playlist_id=history.playlist_id,
         playlist_name=history.playlist_name,
         playlist_artwork=history.playlist_artwork,
@@ -1970,6 +2048,7 @@ def save_migration_record(history: schemas.TransferHistoryCreate, request: Reque
 
 
 @app.put("/api/history/{history_id}/resolve", response_model=schemas.TransferHistory)
+@limiter.limit("60/minute")
 async def resolve_history_track(
     history_id: str,
     request: Request,
@@ -1983,18 +2062,16 @@ async def resolve_history_track(
     youtube_video_id: Optional[str] = Query(None),
     spotify_playlist_id: Optional[str] = Query(None),
     spotify_track_uri: Optional[str] = Query(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_session_user)
 ):
     """Resolve a failed track record in history, recalculating indexes.
     Supports both YouTube Music destination (add video) and Spotify destination (add track URI).
     """
     logger.info(f"Resolving track record in history {history_id}: {track_title}")
-    user_id = get_user_id(request)
     
     # If real YouTube playlist and video ID, add it to the YouTube Music playlist
     if youtube_playlist_id and youtube_video_id and not youtube_playlist_id.startswith("mock_"):
-        user = db.query(models.User).filter(models.User.id == user_id).first()
-        
         try:
             access_token = get_valid_youtube_token(user, db)
             # Close db early to avoid holding connection during external API call
@@ -2034,7 +2111,6 @@ async def resolve_history_track(
 
     # If real Spotify playlist and track URI, add it to the Spotify playlist
     if spotify_playlist_id and spotify_track_uri and not spotify_playlist_id.startswith("mock_"):
-        user = db.query(models.User).filter(models.User.id == user_id).first()
         try:
             access_token = get_valid_spotify_token(user, db)
             db.close()
