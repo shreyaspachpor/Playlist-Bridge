@@ -955,6 +955,17 @@ export default function App() {
                 <div className="flex flex-col items-center justify-center bg-surface-container-low border border-outline-variant/30 rounded-xl p-5 mb-6">
                   <span className="font-mono text-3xl font-black text-primary tracking-widest">{ytDeviceCodeInfo.user_code}</span>
                   <span className="font-mono text-[9px] uppercase tracking-wider text-on-surface-variant/40 mt-1">Activation Code</span>
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(ytDeviceCodeInfo.user_code);
+                      triggerNotification("Activation code copied to clipboard!");
+                    }}
+                    className="mt-2 text-[10px] font-sans font-semibold text-primary/80 hover:text-primary transition-colors flex items-center gap-1"
+                    title="Copy code to clipboard"
+                  >
+                    <span className="material-symbols-outlined text-[12px]">content_copy</span>
+                    <span>Copy Code</span>
+                  </button>
                 </div>
 
                 <div className="flex flex-col gap-3">
@@ -1349,6 +1360,17 @@ export default function App() {
                             <div className="flex flex-col items-center justify-center bg-surface-container-low border border-outline-variant/30 rounded-xl p-4 mb-6">
                               <span className="font-mono text-2xl font-black text-primary tracking-widest">{ytDeviceCodeInfo.user_code}</span>
                               <span className="font-mono text-[9px] uppercase tracking-wider text-on-surface-variant/40 mt-1">Activation Code</span>
+                              <button
+                                onClick={() => {
+                                  navigator.clipboard.writeText(ytDeviceCodeInfo.user_code);
+                                  triggerNotification("Activation code copied to clipboard!");
+                                }}
+                                className="mt-2 text-[10px] font-sans font-semibold text-primary/80 hover:text-primary transition-colors flex items-center gap-1"
+                                title="Copy code to clipboard"
+                              >
+                                <span className="material-symbols-outlined text-[12px]">content_copy</span>
+                                <span>Copy Code</span>
+                              </button>
                             </div>
 
                             <div className="flex flex-col gap-3">
@@ -1539,6 +1561,16 @@ export default function App() {
               >
                 <span className="material-symbols-outlined text-sm">sync</span>
                 <span>Start New Bridge</span>
+              </button>
+              <button 
+                onClick={async () => {
+                  await disconnectServices();
+                  setActiveRoute('landing');
+                }}
+                className="w-full border border-outline-variant hover:bg-surface-container-highest text-on-surface py-3 font-bold rounded-xl text-xs flex items-center justify-center gap-2 mt-2"
+              >
+                <span className="material-symbols-outlined text-sm">logout</span>
+                <span>Disconnect Accounts</span>
               </button>
             </aside>
 

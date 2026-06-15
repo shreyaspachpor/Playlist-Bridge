@@ -34,25 +34,8 @@ app.add_middleware(
 )
 
 def sync_youtube_oauth_file(db_user):
-    """Reconstruct oauth.json file from database credentials if needed."""
-    if db_user and db_user.youtube_token:
-        try:
-            import json
-            token_data = json.loads(db_user.youtube_token)
-            with open("oauth.json", "w") as f:
-                json.dump(token_data, f)
-            logger.info("Synchronized oauth.json file from database credentials.")
-        except json.JSONDecodeError:
-            logger.info("YouTube token in database is a raw string (sandbox mode), skipping oauth.json creation.")
-        except Exception as e:
-            logger.error(f"Failed to synchronize oauth.json file: {e}")
-    else:
-        if os.path.exists("oauth.json"):
-            try:
-                os.remove("oauth.json")
-                logger.info("Removed stale oauth.json file.")
-            except Exception as e:
-                logger.warning(f"Could not remove stale oauth.json: {e}")
+    """Reconstruct oauth.json file from database credentials if needed (no-op in multi-user mode)."""
+    pass
 
 def get_valid_youtube_token(db_user, db: Session) -> str:
     """Returns a valid YouTube access token. Refreshes if expired or close to expiration (60s buffer)."""
@@ -819,7 +802,10 @@ async def youtube_poll_device_code(device_code: str, request: Request, db: Sessi
     user_id = get_user_id(request)
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
-        raise HTTPException(status_code=404, detail="User session not found.")
+        user = models.User(id=user_id)
+        db.add(user)
+        db.commit()
+        db.refresh(user)
 
     if device_code.startswith("mock_"):
         user.youtube_token = "mock_youtube_token"
@@ -867,6 +853,11 @@ async def youtube_poll_device_code(device_code: str, request: Request, db: Sessi
     try:
         user_id = get_user_id(request)
         user = db.query(models.User).filter(models.User.id == user_id).first()
+        if not user:
+            user = models.User(id=user_id)
+            db.add(user)
+            db.commit()
+            db.refresh(user)
         if user:
             # Save token string to database
             import json
@@ -907,13 +898,7 @@ def youtube_logout(request: Request, db: Session = Depends(get_db)):
         user.youtube_refresh_token = None
         db.commit()
         
-    # Delete file
-    if os.path.exists("oauth.json"):
-        try:
-            os.remove("oauth.json")
-            logger.info("Deleted oauth.json upon YouTube logout.")
-        except Exception as e:
-            logger.warning(f"Failed to delete oauth.json: {e}")
+    # No file operations on oauth.json in multi-user mode
             
     cache_delete(f"youtube_playlists:{user_id}")
     logger.info(f"YouTube Music session cleared for {user_id}.")
