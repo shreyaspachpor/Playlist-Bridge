@@ -518,8 +518,8 @@ def spotify_login(request: Request):
         key=SPOTIFY_STATE_COOKIE,
         value=state,
         httponly=True,
-        secure=is_secure,
-        samesite="lax",
+        secure=True,
+        samesite="none",
         max_age=600,
     )
     return response
@@ -673,6 +673,30 @@ SANDBOX_PLAYLISTS = [
 
 import base64  # add to your existing imports at the top
 
+
+@app.get("/api/auth/session")
+@limiter.limit("10/minute")
+def get_auth_session(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
+    """Checks if the user session is active and which services are linked."""
+    spotify_connected = False
+    if user and user.spotify_token and not user.spotify_token.startswith("mock_"):
+        try:
+            get_valid_spotify_token(user, db)
+            spotify_connected = True
+        except Exception:
+            spotify_connected = False
+        
+    youtube_connected = False
+    if user and user.youtube_token and not user.youtube_token.startswith("mock_"):
+        youtube_connected = True
+        
+    return {
+        "valid": True,
+        "spotify_connected": spotify_connected,
+        "youtube_connected": youtube_connected,
+        "username": user.spotify_username if user else None,
+        "profile_image": user.spotify_profile_image if user else None
+    }
 
 @app.get("/api/auth/me")
 @limiter.limit("10/minute")

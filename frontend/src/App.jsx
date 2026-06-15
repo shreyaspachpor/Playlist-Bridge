@@ -24,10 +24,7 @@ export default function App() {
   localStorage.setItem('api_base_url', import.meta.env.VITE_API_URL || '');
 
   // Navigation & UI Routing
-  const [activeRoute, setActiveRoute] = useState(() => {
-    const token = localStorage.getItem('spotify_access_token');
-    return token ? 'dashboard' : 'landing';
-  }); // 'landing', 'onboarding', 'dashboard', 'transfer', 'report'
+  const [activeRoute, setActiveRoute] = useState('landing'); // 'landing', 'onboarding', 'dashboard', 'transfer', 'report'
 
   const [searchQuery, setSearchQuery] = useState('');
   const [focusedPlaylist, setFocusedPlaylist] = useState(null); // Playlist details drawer
@@ -36,12 +33,11 @@ export default function App() {
   const [isCmdPaletteOpen, setIsCmdPaletteOpen] = useState(false);
 
   // Authentication Credentials
-  const [spotifyToken, setSpotifyToken] = useState(localStorage.getItem('spotify_access_token') || null);
-  const [spotifyUsername, setSpotifyUsername] = useState(localStorage.getItem('spotify_username') || 'Alex Rivers');
-  const [spotifyProfileImage, setSpotifyProfileImage] = useState(localStorage.getItem('spotify_profile_image') || null);
+  const [spotifyUsername, setSpotifyUsername] = useState('Alex Rivers');
+  const [spotifyProfileImage, setSpotifyProfileImage] = useState(null);
   const [connectedServices, setConnectedServices] = useState({
-    spotify: !!localStorage.getItem('spotify_access_token'),
-    youtubeMusic: localStorage.getItem('youtube_connected') === 'true',
+    spotify: false,
+    youtubeMusic: false,
     appleMusic: false,
     tidal: false
   });
@@ -90,17 +86,48 @@ export default function App() {
 
   // ----------------- REACT QUERY DATA ACCESS -----------------
 
-  // 1. Fetch user playlists (from Redis cache or Spotify API via backend)
-  const { data: serverPlaylists, isLoading: isPlaylistsLoading } = useQuery({
-    queryKey: ['playlists', spotifyToken],
+  // 0. Fetch user session status on load / when connection status changes
+  const { data: sessionData, isLoading: isSessionLoading } = useQuery({
+    queryKey: ['session'],
     queryFn: async () => {
-      if (!spotifyToken) return [];
-      const res = await axios.get('/api/spotify/playlists', {
-        headers: { Authorization: `Bearer ${spotifyToken}` }
-      });
+      const res = await axios.get('/api/auth/session');
       return res.data;
     },
-    enabled: !!spotifyToken,
+    retry: false,
+  });
+
+  // Automatically update routing/profile based on sessionData
+  useEffect(() => {
+    if (!isSessionLoading && sessionData) {
+      if (sessionData.valid && sessionData.spotify_connected) {
+        setActiveRoute('dashboard');
+        setConnectedServices(prev => ({
+          ...prev,
+          spotify: true,
+          youtubeMusic: sessionData.youtube_connected,
+        }));
+        if (sessionData.username) {
+          setSpotifyUsername(sessionData.username);
+        }
+        if (sessionData.profile_image) {
+          setSpotifyProfileImage(sessionData.profile_image);
+        }
+      } else {
+        setActiveRoute('landing');
+        setConnectedServices(prev => ({ ...prev, spotify: false }));
+      }
+    }
+  }, [sessionData, isSessionLoading]);
+
+  // 1. Fetch user playlists (from Redis cache or Spotify API via backend)
+  const { data: serverPlaylists, isLoading: isPlaylistsLoading } = useQuery({
+    queryKey: ['playlists'],
+    queryFn: async () => {
+      if (!sessionData?.spotify_connected) return [];
+      const res = await axios.get('/api/spotify/playlists');
+      return res.data;
+    },
+    enabled: !!sessionData?.spotify_connected && activeRoute !== 'landing',
     onError: () => {
       triggerNotification("Failed to fetch playlists from Spotify API.", "error");
     }
@@ -142,17 +169,15 @@ export default function App() {
         const res = await axios.get(`/api/youtube/playlists/${focusedPlaylist.id}/items`);
         return res.data;
       } else {
-        if (!spotifyToken) return [];
-        const res = await axios.get(`/api/spotify/playlists/${focusedPlaylist.id}/tracks`, {
-          headers: { Authorization: `Bearer ${spotifyToken}` }
-        });
+        if (!sessionData?.spotify_connected) return [];
+        const res = await axios.get(`/api/spotify/playlists/${focusedPlaylist.id}/tracks`);
         return res.data;
       }
     },
     enabled: !!focusedPlaylist?.id && (
       transferDirection === 'youtube_to_spotify'
         ? true  // always enabled for YT direction (sandbox returns immediately)
-        : !!spotifyToken
+        : !!sessionData?.spotify_connected
     ),
     onError: () => {
       triggerNotification("Failed to fetch playlist tracks from API.", "error");
@@ -227,29 +252,9 @@ export default function App() {
       if (event.origin !== window.location.origin && !isLocal) return;
       
       if (event.data && event.data.type === 'SPOTIFY_AUTH_SUCCESS') {
-        const token = event.data.token;
-        const username = event.data.username || 'Alex Rivers';
-        const profileImage = event.data.profile_image || null;
-
-        setSpotifyToken(token);
-        setSpotifyUsername(username);
-        setSpotifyProfileImage(profileImage);
         setAuthLoading(false);
-        localStorage.setItem('spotify_access_token', token);
-        localStorage.setItem('spotify_username', username);
-        if (profileImage) {
-          localStorage.setItem('spotify_profile_image', profileImage);
-        } else {
-          localStorage.removeItem('spotify_profile_image');
-        }
-        
-        setConnectedServices(prev => {
-          const updated = { ...prev, spotify: true };
-          localStorage.setItem('playlistbridge_connections', JSON.stringify(updated));
-          return updated;
-        });
-
         triggerNotification("Spotify account linked successfully!");
+        queryClient.invalidateQueries({ queryKey: ['session'] });
         queryClient.invalidateQueries({ queryKey: ['playlists'] });
 
         // Auto-advance step in Onboarding Wizard
@@ -283,54 +288,7 @@ export default function App() {
 
 
 
-  // Sync Spotify profile info on load / token update
-  useEffect(() => {
-    const fetchUserProfile = async () => {
-      // If a disconnect is in progress, don't let this effect restore the session
-      if (isLoggingOutRef.current) return;
-      try {
-        const headers = {};
-        if (spotifyToken) {
-          headers.Authorization = `Bearer ${spotifyToken}`;
-        }
-        const res = await axios.get('/api/auth/me', { headers });
-        if (res.data && res.data.connected) {
-          const activeToken = res.data.new_token || res.data.token || spotifyToken;
-          if (activeToken) {
-            setSpotifyToken(activeToken);
-            localStorage.setItem('spotify_access_token', activeToken);
-            setConnectedServices(prev => {
-              const updated = { ...prev, spotify: true };
-              localStorage.setItem('playlistbridge_connections', JSON.stringify(updated));
-              return updated;
-            });
-          }
-          if (res.data.username) {
-            setSpotifyUsername(res.data.username);
-            localStorage.setItem('spotify_username', res.data.username);
-          }
-          if (res.data.profile_image) {
-            setSpotifyProfileImage(res.data.profile_image);
-            localStorage.setItem('spotify_profile_image', res.data.profile_image);
-          } else {
-            setSpotifyProfileImage(null);
-            localStorage.removeItem('spotify_profile_image');
-          }
-        } else {
-          // Only disconnect if we previously thought we were logged in
-          if (spotifyToken) {
-            disconnectServices();
-          }
-        }
-      } catch (err) {
-        console.error("Failed to sync Spotify user profile:", err);
-        if (spotifyToken) {
-          disconnectServices();
-        }
-      }
-    };
-    fetchUserProfile();
-  }, [spotifyToken]);
+
 
   // ----------------- AUTH HANDLERS -----------------
 
@@ -419,27 +377,21 @@ export default function App() {
 
     // Clear DB tokens first (before clearing localStorage so the request can still fire)
     try {
-      await axios.post('/api/auth/spotify/logout');
+      await axios.delete('/api/auth/session');
     } catch (e) {
-      console.error('Spotify logout error:', e);
-    }
-    try {
-      await axios.post('/api/auth/youtube/logout');
-    } catch (e) {
-      console.error('YouTube logout error:', e);
+      console.error('Session delete error:', e);
     }
 
     // Now clear all local state and storage
-    localStorage.removeItem('spotify_access_token');
     localStorage.removeItem('spotify_username');
     localStorage.removeItem('spotify_profile_image');
     localStorage.removeItem('youtube_connected');
     localStorage.setItem('playlistbridge_connections', JSON.stringify({ spotify: false, youtubeMusic: false }));
-    setSpotifyToken(null);
     setSpotifyUsername('Alex Rivers');
     setSpotifyProfileImage(null);
     setConnectedServices({ spotify: false, youtubeMusic: false, appleMusic: false, tidal: false });
     queryClient.invalidateQueries({ queryKey: ['playlists'] });
+    queryClient.invalidateQueries({ queryKey: ['session'] });
     if (ytPollRef.current) {
       clearInterval(ytPollRef.current);
       ytPollRef.current = null;
@@ -464,39 +416,13 @@ export default function App() {
     }
   };
 
-  // Automatic Spotify token refresh handler via Axios response interceptor
+  // Automatic session cleanup on 401 Unauthorized via Axios response interceptor
   useEffect(() => {
     const interceptor = axios.interceptors.response.use(
       (response) => response,
       async (error) => {
-        const originalRequest = error.config;
-        
-        // If request failed with 401 and hasn't been retried yet, and has Authorization header
-        if (
-          error.response?.status === 401 &&
-          !originalRequest._retry &&
-          originalRequest.headers?.Authorization
-        ) {
-          originalRequest._retry = true;
-          
-          try {
-            // Request a fresh access token from the backend refresh route
-            const refreshResponse = await axios.post('/api/auth/spotify/refresh');
-            const newToken = refreshResponse.data.token;
-            
-            // Save new credentials
-            localStorage.setItem('spotify_access_token', newToken);
-            setSpotifyToken(newToken);
-            
-            // Retry the original request with the fresh token
-            originalRequest.headers.Authorization = `Bearer ${newToken}`;
-            return axios(originalRequest);
-          } catch (refreshErr) {
-            console.error("Automated Spotify token refresh failed:", refreshErr);
-            // If the refresh token itself is expired, log out the user
-            disconnectServices();
-            return Promise.reject(refreshErr);
-          }
+        if (error.response?.status === 401) {
+          disconnectServices();
         }
         return Promise.reject(error);
       }
@@ -558,9 +484,7 @@ export default function App() {
           triggerNotification(`Playlist created! Fetching playlist tracks...`);
         }
 
-        const response = await axios.get(`/api/spotify/playlists/${playlist.id}/tracks`, {
-          headers: { Authorization: `Bearer ${spotifyToken}` }
-        });
+        const response = await axios.get(`/api/spotify/playlists/${playlist.id}/tracks`);
         const tracks = response.data;
         initializeLiveSimulation(playlist, tracks, ytPlaylistId, null);
       }
@@ -836,7 +760,7 @@ export default function App() {
   };
 
   const navigateTo = (route, playlistSelectId = null) => {
-    if ((route === 'dashboard' || route === 'history' || route === 'transfer' || route === 'report') && !spotifyToken) {
+    if ((route === 'dashboard' || route === 'history' || route === 'transfer' || route === 'report') && !sessionData?.spotify_connected) {
       setActiveRoute('onboarding');
       setOnboardingStep(1);
       triggerNotification("Please connect Spotify first.", "warning");
@@ -1019,7 +943,7 @@ export default function App() {
                 <a className="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface transition-opacity" href="#features">Features</a>
                 <a className="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface transition-opacity" href="#faq">FAQ</a>
                 <div className="flex gap-stack-md ml-4">
-                  {spotifyToken ? (
+                  {sessionData?.spotify_connected ? (
                     <button 
                       onClick={() => navigateTo('dashboard')} 
                       className="px-6 py-2 bg-primary text-on-primary font-body-sm text-body-sm font-bold rounded hover:opacity-80 transition-all duration-200"
@@ -1106,7 +1030,7 @@ export default function App() {
                 </p>
                 
                 <div className="flex flex-col sm:flex-row gap-4 mb-20 w-full sm:w-auto">
-                  {spotifyToken ? (
+                  {sessionData?.spotify_connected ? (
                     <button 
                       onClick={() => navigateTo('dashboard')}
                       className="px-10 py-4 bg-primary text-on-primary font-bold rounded-xl hover:opacity-90 active:scale-95 transition-all shadow-xl shadow-primary/10 flex items-center justify-center gap-2"
