@@ -6,6 +6,10 @@ import MusicFlowVisualizer from './components/MusicFlowVisualizer';
 import ManualMatchModal from './components/ManualMatchModal';
 import CommandPalette from './components/CommandPalette';
 
+// Configure backend API base URL dynamically based on environment
+const API_BASE = import.meta.env.VITE_API_URL || '';
+axios.defaults.baseURL = API_BASE;
+
 export default function App() {
   const queryClient = useQueryClient();
   const isMac = typeof window !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.userAgent);
@@ -331,7 +335,7 @@ export default function App() {
       const top = window.screen.height / 2 - popupHeight / 2;
       
       const oauthPopup = window.open(
-        '/api/auth/spotify', 
+        `${API_BASE}/api/auth/spotify`, 
         'Spotify Authorization', 
         `width=${popupWidth},height=${popupHeight},top=${top},left=${left}`
       );
