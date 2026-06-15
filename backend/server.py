@@ -578,12 +578,14 @@ async def get_current_user(request: Request, db: Session = Depends(get_db)):
         profile_image = images[0].get("url") if (images and len(images) > 0) else None
         
         # Save profile info to DB
-        if user:
-            user.spotify_username = display_name
-            user.spotify_profile_image = profile_image
-            if not user.spotify_token:
-                user.spotify_token = token
-            db.commit()
+        if not user:
+            user = models.User(id=user_id)
+            db.add(user)
+        user.spotify_username = display_name
+        user.spotify_profile_image = profile_image
+        if not user.spotify_token:
+            user.spotify_token = token
+        db.commit()
             
         return {
             "connected": True,

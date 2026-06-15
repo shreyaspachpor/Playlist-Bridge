@@ -898,6 +898,7 @@ export default function App() {
           playlists={playlistsList}
           onResetHistory={resetHistoryData}
           onDisconnectServices={disconnectServices}
+          connectedServices={connectedServices}
         />
       )}
 

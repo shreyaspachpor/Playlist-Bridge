@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 
-export default function CommandPalette({ isOpen, onClose, onNavigate, playlists, onResetHistory, onDisconnectServices }) {
+export default function CommandPalette({ isOpen, onClose, onNavigate, playlists, onResetHistory, onDisconnectServices, connectedServices }) {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
@@ -18,9 +18,15 @@ export default function CommandPalette({ isOpen, onClose, onNavigate, playlists,
     { id: 'nav_onboarding', title: 'Start New Transfer (Onboarding)', category: 'Navigation', icon: 'sync', action: () => { onNavigate('onboarding'); onClose(); } },
     { id: 'nav_dashboard', title: 'Open Home Dashboard', category: 'Navigation', icon: 'home', action: () => { onNavigate('dashboard'); onClose(); } },
     { id: 'nav_history', title: 'View Migration History', category: 'Navigation', icon: 'history', action: () => { onNavigate('history'); onClose(); } },
-    { id: 'action_reset', title: 'Reset Migration History Data', category: 'Danger Zone', icon: 'restart_alt', action: () => { if (confirm('Are you sure you want to clear your local migration history?')) { onResetHistory(); onClose(); } } },
-    { id: 'action_disconnect', title: 'Disconnect Spotify & YT Music Accounts', category: 'Danger Zone', icon: 'link_off', action: () => { if (confirm('Are you sure you want to disconnect accounts?')) { onDisconnectServices(); onClose(); } } }
   ];
+
+  if (playlists && playlists.length > 0) {
+    actions.push({ id: 'action_reset', title: 'Reset Migration History Data', category: 'Danger Zone', icon: 'restart_alt', action: () => { if (confirm('Are you sure you want to clear your local migration history?')) { onResetHistory(); onClose(); } } });
+  }
+
+  if (connectedServices && (connectedServices.spotify || connectedServices.youtubeMusic)) {
+    actions.push({ id: 'action_disconnect', title: 'Disconnect Spotify & YT Music Accounts', category: 'Danger Zone', icon: 'link_off', action: () => { if (confirm('Are you sure you want to disconnect accounts?')) { onDisconnectServices(); onClose(); } } });
+  }
 
   const playlistItems = playlists.map(pl => ({
     id: `pl_${pl.id}`,
