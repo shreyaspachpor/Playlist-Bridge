@@ -10,6 +10,9 @@ import CommandPalette from './components/CommandPalette';
 const API_BASE = import.meta.env.VITE_API_URL || '';
 axios.defaults.baseURL = API_BASE;
 axios.defaults.withCredentials = true;
+axios.defaults.xsrfCookieName = 'playlistbridge_csrf';
+axios.defaults.xsrfHeaderName = 'X-CSRF-Token';
+
 
 
 

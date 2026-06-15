@@ -59,7 +59,7 @@ import logging
 logger = logging.getLogger("server")
 
 # Load or generate encryption key
-ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY")
+ENCRYPTION_KEY = os.getenv("FERNET_KEY") or os.getenv("ENCRYPTION_KEY")
 if not ENCRYPTION_KEY:
     key_file = os.path.join(os.path.dirname(__file__), ".encryption_key")
     if os.path.exists(key_file):

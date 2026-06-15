@@ -56,7 +56,7 @@ async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["Content-Security-Policy"] = (
         "default-src 'self' https://api.spotify.com https://accounts.spotify.com https://www.googleapis.com https://lh3.googleusercontent.com; "
-        "script-src 'self' 'unsafe-inline'; "
+        "script-src 'self'; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com; "
         "connect-src 'self' https://api.spotify.com https://accounts.spotify.com https://www.googleapis.com https://api-inference.huggingface.co; "
@@ -67,7 +67,24 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains; preload"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
     return response
+
+@app.middleware("http")
+async def csrf_middleware(request: Request, call_next):
+    if request.method in ("POST", "PUT", "DELETE", "PATCH") and request.url.path.startswith("/api/"):
+        csrf_cookie = request.cookies.get("playlistbridge_csrf")
+        csrf_header = request.headers.get("x-csrf-token")
+        
+        if not csrf_cookie or not csrf_header or csrf_cookie != csrf_header:
+            from fastapi.responses import JSONResponse
+            logger.warning(f"CSRF verification failed for path {request.url.path}: cookie={csrf_cookie}, header={csrf_header}")
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "CSRF token validation failed"}
+            )
+    return await call_next(request)
+
 
 def sync_youtube_oauth_file(db_user):
     """Reconstruct oauth.json file from database credentials if needed (no-op in multi-user mode)."""
@@ -276,6 +293,20 @@ def startup_db():
 
 def get_session_user(request: Request, response: Response, db: Session = Depends(get_db)) -> models.User:
     from datetime import datetime, timedelta
+    
+    # Ensure CSRF cookie is set
+    csrf_token = request.cookies.get("playlistbridge_csrf")
+    if not csrf_token:
+        csrf_token = secrets.token_urlsafe(32)
+        response.set_cookie(
+            key="playlistbridge_csrf",
+            value=csrf_token,
+            httponly=False,  # JS needs access to read it
+            secure=True,
+            samesite="none",
+            max_age=259200  # 72 hours
+        )
+        
     session_id = request.cookies.get("playlistbridge_session")
     user = None
     if session_id:
@@ -291,10 +322,29 @@ def get_session_user(request: Request, response: Response, db: Session = Depends
             db.commit()
             user = None
             response.delete_cookie("playlistbridge_session")
+            response.delete_cookie("playlistbridge_csrf")
         else:
             user.last_seen_at = datetime.utcnow()
             db.commit()
             db.refresh(user)
+            
+            # Renew/slide cookies for 72 hours
+            response.set_cookie(
+                key="playlistbridge_session",
+                value=session_id,
+                httponly=True,
+                secure=True,
+                samesite="none",
+                max_age=259200  # 72 hours
+            )
+            response.set_cookie(
+                key="playlistbridge_csrf",
+                value=csrf_token,
+                httponly=False,
+                secure=True,
+                samesite="none",
+                max_age=259200  # 72 hours
+            )
     
     if not user:
         session_id = secrets.token_urlsafe(32)
@@ -316,8 +366,9 @@ def get_session_user(request: Request, response: Response, db: Session = Depends
             httponly=True,
             secure=True,
             samesite="none",
-            max_age=31536000 # 1 year
+            max_age=259200  # 72 hours
         )
+
         logger.info(f"Generated new secure cryptographic session: {session_id}")
     return user
 
@@ -462,11 +513,12 @@ def spotify_login(request: Request):
     spotify_url = f"https://accounts.spotify.com/authorize?{query}"
     logger.info("Redirecting to Spotify accounts authentication.")
     response = RedirectResponse(url=spotify_url)
+    is_secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
     response.set_cookie(
         key=SPOTIFY_STATE_COOKIE,
         value=state,
         httponly=True,
-        secure=False,  # Set to False so HTTP local server can set it
+        secure=is_secure,
         samesite="lax",
         max_age=600,
     )
