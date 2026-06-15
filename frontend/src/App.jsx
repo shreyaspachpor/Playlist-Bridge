@@ -13,6 +13,26 @@ axios.defaults.withCredentials = true;
 axios.defaults.xsrfCookieName = 'playlistbridge_csrf';
 axios.defaults.xsrfHeaderName = 'X-CSRF-Token';
 
+// Helper to read cookies
+function getCookie(name) {
+  if (typeof document === 'undefined') return null;
+  const value = `; ${document.cookie}`;
+  const parts = value.split(`; ${name}=`);
+  if (parts.length === 2) return parts.pop().split(';').shift();
+  return null;
+}
+
+// Manually attach CSRF token for cross-origin requests
+axios.interceptors.request.use((config) => {
+  const token = getCookie('playlistbridge_csrf');
+  if (token) {
+    config.headers['X-CSRF-Token'] = token;
+  }
+  return config;
+}, (error) => {
+  return Promise.reject(error);
+});
+
 
 
 
@@ -99,12 +119,26 @@ export default function App() {
   // Automatically update routing/profile based on sessionData
   useEffect(() => {
     if (!isSessionLoading && sessionData) {
-      if (sessionData.valid && sessionData.spotify_connected) {
+      if (sessionData.valid && sessionData.spotify_connected && sessionData.youtube_connected) {
         setActiveRoute('dashboard');
         setConnectedServices(prev => ({
           ...prev,
           spotify: true,
-          youtubeMusic: sessionData.youtube_connected,
+          youtubeMusic: true,
+        }));
+        if (sessionData.username) {
+          setSpotifyUsername(sessionData.username);
+        }
+        if (sessionData.profile_image) {
+          setSpotifyProfileImage(sessionData.profile_image);
+        }
+      } else if (sessionData.valid && sessionData.spotify_connected) {
+        setActiveRoute('onboarding');
+        setOnboardingStep(2);
+        setConnectedServices(prev => ({
+          ...prev,
+          spotify: true,
+          youtubeMusic: false,
         }));
         if (sessionData.username) {
           setSpotifyUsername(sessionData.username);
@@ -114,7 +148,7 @@ export default function App() {
         }
       } else {
         setActiveRoute('landing');
-        setConnectedServices(prev => ({ ...prev, spotify: false }));
+        setConnectedServices(prev => ({ ...prev, spotify: false, youtubeMusic: false }));
       }
     }
   }, [sessionData, isSessionLoading]);
@@ -326,10 +360,6 @@ export default function App() {
           setAuthLoading(false);
           setYtDeviceCodeInfo(res.data);
           
-          if (res.data && res.data.verification_url) {
-            window.open(res.data.verification_url, '_blank');
-          }
-          
           const deviceCode = res.data.device_code;
           ytPollRef.current = setInterval(async () => {
             try {
@@ -347,9 +377,7 @@ export default function App() {
                 localStorage.setItem('youtube_connected', 'true');
                 setYtDeviceCodeInfo(null);
                 triggerNotification("Accounts linked! Redirecting to dashboard...");
-                if (activeRoute === 'onboarding') {
-                  navigateTo('dashboard');
-                }
+                queryClient.invalidateQueries({ queryKey: ['session'] });
               } else if (pollRes.data.status === 'pending') {
                 // Do nothing, keep polling
               } else {
