@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="100%" height="100%">
+  <defs>
+    <linearGradient id="brandGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1DB954" />
+      <stop offset="50%" stop-color="#e67e22" />
+      <stop offset="100%" stop-color="#FF0000" />
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(180, 200)">
+    <circle cx="0" cy="0" r="45" fill="#1DB954" />
+    <circle cx="0" cy="0" r="15" fill="#ffffff" />
+    <circle cx="0" cy="0" r="5" fill="#1DB954" />
+  </g>
+
+  <g transform="translate(620, 200)">
+    <circle cx="0" cy="0" r="45" fill="#FF0000" />
+    <circle cx="0" cy="0" r="15" fill="#ffffff" />
+    <circle cx="0" cy="0" r="5" fill="#FF0000" />
+  </g>
+
+  <path d="M 320 220 L 320 100 L 335 100 L 335 220 Z" fill="url(#brandGradient)" />
+  <path d="M 465 220 L 465 100 L 480 100 L 480 220 Z" fill="url(#brandGradient)" />
+
+  <path d="M 180 200 Q 327 70 400 140 T 620 200" fill="none" stroke="url(#brandGradient)" stroke-width="6" stroke-linecap="round"/>
+
+  <path d="M 220 210 Q 400 130 580 210" fill="none" stroke="url(#brandGradient)" stroke-width="10" stroke-linecap="round"/>
+  <path d="M 200 230 Q 400 170 600 230" fill="none" stroke="url(#brandGradient)" stroke-width="8" stroke-linecap="round"/>
+  <path d="M 180 250 Q 400 210 620 250" fill="none" stroke="url(#brandGradient)" stroke-width="6" stroke-linecap="round"/>
+
+  <text x="400" y="340" font-family="'Montserrat', 'Helvetica Neue', Arial, sans-serif" font-size="52" font-weight="800" text-anchor="middle" fill="#1a1a1a" letter-spacing="2">PLAYLISTBRIDGE</text>
+  <text x="400" y="380" font-family="'Open Sans', 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#666666" letter-spacing="1">Seamless Music Transfer</text>
+</svg>

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PlaylistBridge | Spotify OAuth Authorization...</title>
+  <style>
+    body {
+      background-color: #09090B;
+      color: #dde5d9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+      text-align: center;
+    }
+    .spinner {
+      border: 3px solid rgba(83, 224, 118, 0.1);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border-left-color: #53e076;
+      animation: spin 1s linear infinite;
+      margin-bottom: 20px;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .status {
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+    }
+  </style>
+</head>
+<body>
+  <div class="spinner"></div>
+  <div class="status" id="status-text">Completing authorization bridge...</div>
+
+  <script>
+    (async function() {
+      const statusText = document.getElementById("status-text");
+      const urlParams = new URLSearchParams(window.location.search);
+      const code = urlParams.get("code");
+      const state = urlParams.get("state");
+      const token = urlParams.get("token");
+      const username = urlParams.get("username") || "Alex Rivers";
+      const oauthError = urlParams.get("error");
+
+      if (oauthError) {
+        statusText.innerText = `Spotify authorization failed: ${oauthError}`;
+        statusText.style.color = "#ff767b";
+        if (window.opener) {
+          window.opener.postMessage({
+            type: "SPOTIFY_AUTH_ERROR",
+            error: oauthError
+          }, "*");
+        }
+        return;
+      }
+
+      // 1. Sandbox mode helper: Mock token passed directly
+      if (token) {
+        statusText.innerText = "Sandbox authorization approved! Syncing...";
+        setTimeout(() => {
+          if (window.opener) {
+            window.opener.postMessage({
+              type: "SPOTIFY_AUTH_SUCCESS",
+              token: token,
+              username: username,
+              profile_image: urlParams.get("profile_image") || null
+            }, "*");
+          }
+          window.close();
+        }, 1000);
+        return;
+      }
+
+      // 2. Real OAuth mode helper: exchange authorization code for real access tokens
+      if (code && state) {
+        statusText.innerText = "Exchanging Spotify credentials... Please wait.";
+        try {
+          const exchangeUrl = `/api/auth/spotify/callback-exchange?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
+          const response = await fetch(exchangeUrl);
+          
+          if (!response.ok) {
+            let message = "Callback exchange endpoint returned non-ok response";
+            try {
+              const errorData = await response.json();
+              message = errorData.detail || message;
+            } catch (_) {
+              // Ignore JSON parse errors and keep the fallback message.
+            }
+            throw new Error(message);
+          }
+          
+          const data = await response.json();
+          statusText.innerText = "Authorization completed! Closing...";
+          
+          if (window.opener) {
+            window.opener.postMessage({
+              type: "SPOTIFY_AUTH_SUCCESS",
+              token: data.token,
+              username: data.username || "Alex Rivers",
+              profile_image: data.profile_image || null
+            }, "*");
+          }
+          window.close();
+        } catch (error) {
+          console.error("Token exchange failed:", error);
+          statusText.innerText = error.message || "Error completing authorization. You can close this window.";
+          statusText.style.color = "#ff767b";
+          if (window.opener) {
+            window.opener.postMessage({
+              type: "SPOTIFY_AUTH_ERROR",
+              error: error.message || "Token exchange failed"
+            }, "*");
+          }
+        }
+      } else {
+        statusText.innerText = "No authorization code or state detected. Close this popup and try again.";
+        statusText.style.color = "#ff767b";
+      }
+    })();
+  </script>
+</body>
+</html>
