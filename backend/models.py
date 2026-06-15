@@ -17,6 +17,7 @@ class TransferHistory(Base):
     __tablename__ = "transfer_history"
 
     id = Column(String, primary_key=True, index=True)
+    user_id = Column(String, nullable=True, index=True)
     playlist_id = Column(String, index=True)
     playlist_name = Column(String)
     playlist_artwork = Column(String, nullable=True)

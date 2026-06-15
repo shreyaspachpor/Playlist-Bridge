@@ -10,6 +10,15 @@ import CommandPalette from './components/CommandPalette';
 const API_BASE = import.meta.env.VITE_API_URL || '';
 axios.defaults.baseURL = API_BASE;
 
+// Initialize or retrieve a unique user ID for session isolation
+let userId = localStorage.getItem('playlistbridge_user_id');
+if (!userId) {
+  userId = 'user_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+  localStorage.setItem('playlistbridge_user_id', userId);
+}
+axios.defaults.headers.common['X-User-ID'] = userId;
+
+
 export default function App() {
   const queryClient = useQueryClient();
   const isMac = typeof window !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.userAgent);

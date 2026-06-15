@@ -22,6 +22,7 @@ class TrackRecord(TrackRecordBase):
 
 class TransferHistoryBase(BaseModel):
     id: str
+    user_id: Optional[str] = None
     playlist_id: str
     playlist_name: str
     playlist_artwork: Optional[str] = None
