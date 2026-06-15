@@ -14,6 +14,9 @@ export default function App() {
   const queryClient = useQueryClient();
   const isMac = typeof window !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.userAgent);
 
+  // Store backend API URL in localStorage so popup windows can access it
+  localStorage.setItem('api_base_url', import.meta.env.VITE_API_URL || '');
+
   // Navigation & UI Routing
   const [activeRoute, setActiveRoute] = useState(() => {
     const token = localStorage.getItem('spotify_access_token');
