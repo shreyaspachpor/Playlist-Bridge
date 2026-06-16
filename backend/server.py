@@ -548,11 +548,15 @@ async def spotify_callback_exchange(
             <h3>Spotify Authorization Failed</h3>
             <p>{msg}</p>
             <script>
-                if (window.opener) {{
-                    window.opener.postMessage({{
-                        type: "SPOTIFY_AUTH_ERROR",
-                        error: {json.dumps(msg)}
-                    }}, "*");
+                try {{
+                    if (window.opener) {{
+                        window.opener.postMessage({{
+                            type: "SPOTIFY_AUTH_ERROR",
+                            error: {json.dumps(msg)}
+                        }}, "*");
+                    }}
+                }} catch (e) {{
+                    console.error("Failed to notify opener:", e);
                 }}
                 setTimeout(function() {{ window.close(); }}, 3000);
             </script>
@@ -630,12 +634,16 @@ async def spotify_callback_exchange(
             <h3>Spotify Authorization Successful!</h3>
             <p>Closing window...</p>
             <script>
-                if (window.opener) {{
-                    window.opener.postMessage({{
-                        type: "SPOTIFY_AUTH_SUCCESS",
-                        username: {json.dumps(username)},
-                        profile_image: {json.dumps(profile_image)}
-                    }}, "*");
+                try {{
+                    if (window.opener) {{
+                        window.opener.postMessage({{
+                            type: "SPOTIFY_AUTH_SUCCESS",
+                            username: {json.dumps(username)},
+                            profile_image: {json.dumps(profile_image)}
+                        }}, "*");
+                    }}
+                }} catch (e) {{
+                    console.error("Failed to notify opener:", e);
                 }}
                 window.close();
             </script>
@@ -719,16 +727,19 @@ import base64  # add to your existing imports at the top
 def get_auth_session(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
     """Checks if the user session is active and which services are linked."""
     spotify_connected = False
-    if user and user.spotify_token and not user.spotify_token.startswith("mock_"):
-        try:
-            get_valid_spotify_token(user, db)
-            spotify_connected = True
-        except Exception:
-            spotify_connected = False
+    if user and user.spotify_token:
+        if not user.spotify_token.startswith("mock_") or is_spotify_sandbox():
+            try:
+                if not user.spotify_token.startswith("mock_"):
+                    get_valid_spotify_token(user, db)
+                spotify_connected = True
+            except Exception:
+                spotify_connected = False
         
     youtube_connected = False
-    if user and user.youtube_token and not user.youtube_token.startswith("mock_"):
-        youtube_connected = True
+    if user and user.youtube_token:
+        if not user.youtube_token.startswith("mock_") or is_youtube_sandbox():
+            youtube_connected = True
         
     return {
         "valid": True,

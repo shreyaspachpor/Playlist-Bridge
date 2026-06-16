@@ -64,6 +64,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [ytDeviceCodeInfo, setYtDeviceCodeInfo] = useState(null);
   const ytPollRef = useRef(null);
+  const spotifyPopupRef = useRef(null);
   // Guards the profile-sync effect from restoring the session right after a manual disconnect
   const isLoggingOutRef = useRef(false);
 
@@ -281,15 +282,26 @@ export default function App() {
 
   useEffect(() => {
     const handleOAuthMessage = (event) => {
-      // Allow local origins
+      // Allow local origins and backend origin
       const isLocal = event.origin.includes('localhost') || event.origin.includes('127.0.0.1');
-      if (event.origin !== window.location.origin && !isLocal) return;
+      const isBackend = API_BASE && (API_BASE.startsWith('http') ? event.origin === new URL(API_BASE).origin : false);
+      if (event.origin !== window.location.origin && !isLocal && !isBackend) return;
       
       if (event.data && event.data.type === 'SPOTIFY_AUTH_SUCCESS') {
         setAuthLoading(false);
         triggerNotification("Spotify account linked successfully!");
         queryClient.invalidateQueries({ queryKey: ['session'] });
         queryClient.invalidateQueries({ queryKey: ['playlists'] });
+
+        // Parent-side close to ensure reliable popup dismissal
+        if (spotifyPopupRef.current) {
+          try {
+            spotifyPopupRef.current.close();
+          } catch (e) {
+            console.error("Failed to close Spotify popup:", e);
+          }
+          spotifyPopupRef.current = null;
+        }
 
         // Auto-advance step in Onboarding Wizard
         if (activeRoute === 'onboarding' && onboardingStep === 1) {
@@ -298,6 +310,15 @@ export default function App() {
       } else if (event.data && event.data.type === 'SPOTIFY_AUTH_ERROR') {
         setAuthLoading(false);
         triggerNotification(event.data.error || "Spotify authorization failed.", "error");
+
+        if (spotifyPopupRef.current) {
+          try {
+            spotifyPopupRef.current.close();
+          } catch (e) {
+            console.error("Failed to close Spotify popup:", e);
+          }
+          spotifyPopupRef.current = null;
+        }
       }
     };
 
@@ -335,7 +356,7 @@ export default function App() {
       const left = window.screen.width / 2 - popupWidth / 2;
       const top = window.screen.height / 2 - popupHeight / 2;
       
-      const oauthPopup = window.open(
+      spotifyPopupRef.current = window.open(
         `${API_BASE}/api/auth/spotify`, 
         'Spotify Authorization', 
         `width=${popupWidth},height=${popupHeight},top=${top},left=${left}`
@@ -343,7 +364,7 @@ export default function App() {
       
       // Simple watch interval to stop loading state if closed
       const checkPopup = setInterval(() => {
-        if (!oauthPopup || oauthPopup.closed) {
+        if (!spotifyPopupRef.current || spotifyPopupRef.current.closed) {
           clearInterval(checkPopup);
           setAuthLoading(false);
         }
