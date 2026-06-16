@@ -63,9 +63,9 @@
         return;
       }
 
-      // 1. Sandbox mode helper: Mock token passed directly
+      // 1. Authorization successful: notify opener and close popup
       if (token) {
-        statusText.innerText = "Sandbox authorization approved! Syncing...";
+        statusText.innerText = "Authorization approved! Syncing...";
         setTimeout(() => {
           if (window.opener) {
             window.opener.postMessage({

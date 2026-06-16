@@ -526,57 +526,38 @@ def spotify_login(request: Request):
 
 
 
-@app.get("/api/auth/spotify/callback-exchange", response_class=HTMLResponse)
+@app.get("/api/auth/spotify/callback-exchange")
 @limiter.limit("10/minute")
 async def spotify_callback_exchange(
     code: str,
     state: str,
     request: Request,
-    resp: Response,          # ← renamed from 'response' to 'resp'
+    resp: Response,          # ← kept for signature compatibility
     db: Session = Depends(get_db),
     user: models.User = Depends(get_session_user)
 ):
-    import json
-    from fastapi.responses import HTMLResponse
+    import urllib.parse
+    from fastapi.responses import RedirectResponse
 
-    def make_error_html(msg: str):
-        return f"""
-        <!DOCTYPE html>
-        <html>
-        <head><title>Authentication Failed</title></head>
-        <body style="background:#09090B;color:#ff767b;font-family:sans-serif;text-align:center;padding:50px;">
-            <h3>Spotify Authorization Failed</h3>
-            <p>{msg}</p>
-            <script>
-                try {{
-                    if (window.opener) {{
-                        window.opener.postMessage({{
-                            type: "SPOTIFY_AUTH_ERROR",
-                            error: {json.dumps(msg)}
-                        }}, "*");
-                    }}
-                }} catch (e) {{
-                    console.error("Failed to notify opener:", e);
-                }}
-                setTimeout(function() {{ window.close(); }}, 3000);
-            </script>
-        </body>
-        </html>
-        """
+    def make_error_redirect(msg: str):
+        err_url = f"{SPOTIFY_REDIRECT_URI}?error={urllib.parse.quote(msg)}"
+        r = RedirectResponse(url=err_url)
+        r.delete_cookie(SPOTIFY_STATE_COOKIE)
+        return r
 
     if is_spotify_sandbox():
-        return HTMLResponse(content=make_error_html("Spotify Client credentials are not configured."), status_code=500)
+        return make_error_redirect("Spotify Client credentials are not configured.")
 
     expected_state = request.cookies.get(SPOTIFY_STATE_COOKIE)
     if not expected_state or not secrets.compare_digest(expected_state, state):
         logger.error("Spotify OAuth state validation failed (cookie missing or mismatched).")
-        return HTMLResponse(content=make_error_html("Invalid state parameter (CSRF validation failed)."), status_code=400)
+        return make_error_redirect("Invalid state parameter (CSRF validation failed).")
 
     logger.info("Exchanging Spotify authentication code for access tokens.")
 
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
-            token_response = await client.post(      # ← renamed to 'token_response'
+            token_response = await client.post(
                 "https://accounts.spotify.com/api/token",
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
                 data={
@@ -589,7 +570,7 @@ async def spotify_callback_exchange(
 
         if token_response.status_code != 200:
             logger.error(f"Failed token exchange: {token_response.text}")
-            return HTMLResponse(content=make_error_html("Token exchange failed."), status_code=token_response.status_code)
+            return make_error_redirect("Token exchange failed.")
 
         token_data = token_response.json()
         access_token = token_data.get("access_token")
@@ -597,8 +578,6 @@ async def spotify_callback_exchange(
 
         # Clear playlists cache so the new user's real playlists are fetched immediately
         cache_delete(f"playlists:{user.id}")
-
-        resp.delete_cookie(SPOTIFY_STATE_COOKIE)     # ← now uses 'resp' correctly
 
         username = "Alex Rivers"
         profile_image = None
@@ -626,35 +605,22 @@ async def spotify_callback_exchange(
         user.spotify_profile_image = profile_image
         db.commit()
 
-        success_html = f"""
-        <!DOCTYPE html>
-        <html>
-        <head><title>Authentication Successful</title></head>
-        <body style="background:#09090B;color:#53e076;font-family:sans-serif;text-align:center;padding:50px;">
-            <h3>Spotify Authorization Successful!</h3>
-            <p>Closing window...</p>
-            <script>
-                try {{
-                    if (window.opener) {{
-                        window.opener.postMessage({{
-                            type: "SPOTIFY_AUTH_SUCCESS",
-                            username: {json.dumps(username)},
-                            profile_image: {json.dumps(profile_image)}
-                        }}, "*");
-                    }}
-                }} catch (e) {{
-                    console.error("Failed to notify opener:", e);
-                }}
-                window.close();
-            </script>
-        </body>
-        </html>
-        """
-        return HTMLResponse(content=success_html)
+        # Redirect the popup back to the frontend origin so it is same-origin
+        params = {
+            "token": "success",
+            "username": username,
+        }
+        if profile_image:
+            params["profile_image"] = profile_image
+
+        success_url = f"{SPOTIFY_REDIRECT_URI}?{urllib.parse.urlencode(params)}"
+        redirect_resp = RedirectResponse(url=success_url)
+        redirect_resp.delete_cookie(SPOTIFY_STATE_COOKIE)
+        return redirect_resp
 
     except Exception as e:
         logger.error(f"Unexpected error during callback exchange: {e}")
-        return HTMLResponse(content=make_error_html("An unexpected error occurred during authentication."), status_code=500)
+        return make_error_redirect("An unexpected error occurred during authentication.")
 # ----------------- PLAYLIST PROXIES -----------------
 
 # Mock catalog matching mockData.js for sandbox developers

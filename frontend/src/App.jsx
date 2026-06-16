@@ -22,11 +22,15 @@ function getCookie(name) {
   return null;
 }
 
-// Manually attach CSRF token for cross-origin requests
+// Manually attach CSRF token and Session ID for cross-origin requests
 axios.interceptors.request.use((config) => {
-  const token = getCookie('playlistbridge_csrf');
-  if (token) {
-    config.headers['X-CSRF-Token'] = token;
+  const csrf = getCookie('playlistbridge_csrf');
+  if (csrf) {
+    config.headers['X-CSRF-Token'] = csrf;
+  }
+  const sessionToken = localStorage.getItem('playlistbridge_session');
+  if (sessionToken) {
+    config.headers['Authorization'] = `Bearer ${sessionToken}`;
   }
   return config;
 }, (error) => {
@@ -112,6 +116,9 @@ export default function App() {
     queryKey: ['session'],
     queryFn: async () => {
       const res = await axios.get('/api/auth/session');
+      if (res.data && res.data.session_id) {
+        localStorage.setItem('playlistbridge_session', res.data.session_id);
+      }
       return res.data;
     },
     retry: false,
@@ -177,7 +184,7 @@ export default function App() {
       const res = await axios.get('/api/youtube/playlists');
       return res.data;
     },
-    enabled: transferDirection === 'youtube_to_spotify',
+    enabled: !!sessionData && transferDirection === 'youtube_to_spotify',
     onError: () => {
       triggerNotification("Failed to fetch playlists from YouTube Music API.", "error");
     }
@@ -225,7 +232,8 @@ export default function App() {
     queryFn: async () => {
       const res = await axios.get('/api/history');
       return res.data;
-    }
+    },
+    enabled: !!sessionData,
   });
 
   // 3. Mutation: Save completed transfer reports to database
@@ -362,11 +370,14 @@ export default function App() {
         `width=${popupWidth},height=${popupHeight},top=${top},left=${left}`
       );
       
-      // Simple watch interval to stop loading state if closed
+      // Simple watch interval to stop loading state and refresh session if closed
       const checkPopup = setInterval(() => {
         if (!spotifyPopupRef.current || spotifyPopupRef.current.closed) {
           clearInterval(checkPopup);
           setAuthLoading(false);
+          // Fallback check to ensure session updates even if postMessage fails cross-origin
+          queryClient.invalidateQueries({ queryKey: ['session'] });
+          queryClient.invalidateQueries({ queryKey: ['playlists'] });
         }
       }, 1000);
     } else if (platform === 'youtubeMusic') {
@@ -432,6 +443,7 @@ export default function App() {
     }
 
     // Now clear all local state and storage
+    localStorage.removeItem('playlistbridge_session');
     localStorage.removeItem('spotify_username');
     localStorage.removeItem('spotify_profile_image');
     localStorage.removeItem('youtube_connected');
