@@ -51,6 +51,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -513,7 +514,6 @@ def spotify_login(request: Request):
     spotify_url = f"https://accounts.spotify.com/authorize?{query}"
     logger.info("Redirecting to Spotify accounts authentication.")
     response = RedirectResponse(url=spotify_url)
-    is_secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
     response.set_cookie(
         key=SPOTIFY_STATE_COOKIE,
         value=state,
