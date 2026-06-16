@@ -1635,6 +1635,7 @@ export default function App() {
                           </button>
                         </div>
                         <div className="flex items-center gap-2 w-full sm:w-auto">
+                          {/* Manual trigger to invalidate cache and refetch playlists */}
                           <button
                             onClick={() => {
                               queryClient.invalidateQueries({ queryKey: ['playlists'] });
