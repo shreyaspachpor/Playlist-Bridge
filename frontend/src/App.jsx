@@ -57,7 +57,7 @@ export default function App() {
   const [isCmdPaletteOpen, setIsCmdPaletteOpen] = useState(false);
 
   // Authentication Credentials
-  const [spotifyUsername, setSpotifyUsername] = useState('Alex Rivers');
+  const [spotifyUsername, setSpotifyUsername] = useState('Guest');
   const [spotifyProfileImage, setSpotifyProfileImage] = useState(null);
   const [connectedServices, setConnectedServices] = useState({
     spotify: false,
@@ -448,7 +448,7 @@ export default function App() {
     localStorage.removeItem('spotify_profile_image');
     localStorage.removeItem('youtube_connected');
     localStorage.setItem('playlistbridge_connections', JSON.stringify({ spotify: false, youtubeMusic: false }));
-    setSpotifyUsername('Alex Rivers');
+    setSpotifyUsername('Guest');
     setSpotifyProfileImage(null);
     setConnectedServices({ spotify: false, youtubeMusic: false, appleMusic: false, tidal: false });
     queryClient.invalidateQueries({ queryKey: ['playlists'] });

@@ -268,29 +268,8 @@ def startup_db():
     except Exception as e:
         logger.warning(f"Could not check or alter database schema: {e}")
     
-    # Initialize a default mock session user if not exists
-    db = database.SessionLocal()
-    try:
-        user = db.query(models.User).filter(models.User.id == "alex_rivers").first()
-        if not user:
-            new_user = models.User(
-                id="alex_rivers",
-                spotify_token=None,
-                spotify_refresh_token=None,
-                youtube_token=None,
-                youtube_refresh_token=None
-            )
-            db.add(new_user)
-            db.commit()
-            logger.info("Created default user session: 'alex_rivers'")
-            user = new_user
-        
-        # Sync youtube OAuth file if user has saved credentials
-        sync_youtube_oauth_file(user)
-        # Clear cached playlists to ensure updated track counts load immediately
-        cache_delete("playlists:alex_rivers")
-    finally:
-        db.close()
+    # Startup initialization
+    pass
 
 def get_session_user(request: Request, response: Response, db: Session = Depends(get_db)) -> models.User:
     from datetime import datetime, timedelta
