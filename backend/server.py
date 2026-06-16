@@ -526,7 +526,7 @@ def spotify_login(request: Request):
 
 
 
-@app.get("/api/auth/spotify/callback-exchange")
+@app.get("/api/auth/spotify/callback-exchange", response_class=HTMLResponse)
 @limiter.limit("10/minute")
 async def spotify_callback_exchange(
     code: str,
@@ -536,77 +536,117 @@ async def spotify_callback_exchange(
     db: Session = Depends(get_db),
     user: models.User = Depends(get_session_user)
 ):
+    import json
+    from fastapi.responses import HTMLResponse
+
+    def make_error_html(msg: str):
+        return f"""
+        <!DOCTYPE html>
+        <html>
+        <head><title>Authentication Failed</title></head>
+        <body style="background:#09090B;color:#ff767b;font-family:sans-serif;text-align:center;padding:50px;">
+            <h3>Spotify Authorization Failed</h3>
+            <p>{msg}</p>
+            <script>
+                if (window.opener) {{
+                    window.opener.postMessage({{
+                        type: "SPOTIFY_AUTH_ERROR",
+                        error: {json.dumps(msg)}
+                    }}, "*");
+                }}
+                setTimeout(function() {{ window.close(); }}, 3000);
+            </script>
+        </body>
+        </html>
+        """
+
     if is_spotify_sandbox():
-        raise HTTPException(status_code=500, detail="Spotify Client credentials are not configured. Please check settings.")
+        return HTMLResponse(content=make_error_html("Spotify Client credentials are not configured."), status_code=500)
 
     expected_state = request.cookies.get(SPOTIFY_STATE_COOKIE)
     if not expected_state or not secrets.compare_digest(expected_state, state):
-        logger.error("Spotify OAuth state validation failed (cookie missing or mismatched). Raising HTTP 400 Bad Request.")
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid state parameter. Possible Cross-Site Request Forgery (CSRF) attack."
-        )
+        logger.error("Spotify OAuth state validation failed (cookie missing or mismatched).")
+        return HTMLResponse(content=make_error_html("Invalid state parameter (CSRF validation failed)."), status_code=400)
 
     logger.info("Exchanging Spotify authentication code for access tokens.")
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        token_response = await client.post(      # ← renamed to 'token_response'
-            "https://accounts.spotify.com/api/token",
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            data={
-                "grant_type": "authorization_code",
-                "code": code,
-                "redirect_uri": SPOTIFY_REDIRECT_URI,
-            },
-            auth=(SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET),
-        )
-
-    if token_response.status_code != 200:
-        logger.error(f"Failed token exchange: {token_response.text}")
-        raise HTTPException(status_code=token_response.status_code, detail="Token exchange failed.")
-
-    token_data = token_response.json()
-    access_token = token_data.get("access_token")
-    refresh_token = token_data.get("refresh_token")
-
-    # Clear playlists cache so the new user's real playlists are fetched immediately
-    cache_delete(f"playlists:{user.id}")
-
-    resp.delete_cookie(SPOTIFY_STATE_COOKIE)     # ← now uses 'resp' correctly
-
-    username = "Alex Rivers"
-    profile_image = None
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
-            me_resp = await client.get(
-                "https://api.spotify.com/v1/me",
-                headers={"Authorization": f"Bearer {access_token}"},
+            token_response = await client.post(      # ← renamed to 'token_response'
+                "https://accounts.spotify.com/api/token",
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                data={
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": SPOTIFY_REDIRECT_URI,
+                },
+                auth=(SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET),
             )
-            if me_resp.status_code == 200:
-                me_data = me_resp.json()
-                username = me_data.get("display_name") or me_data.get("id") or "Alex Rivers"
-                images = me_data.get("images", [])
-                if images and len(images) > 0:
-                    profile_image = images[0].get("url")
-            else:
-                logger.warning(f"Spotify /me failed during callback exchange: {me_resp.text}")
+
+        if token_response.status_code != 200:
+            logger.error(f"Failed token exchange: {token_response.text}")
+            return HTMLResponse(content=make_error_html("Token exchange failed."), status_code=token_response.status_code)
+
+        token_data = token_response.json()
+        access_token = token_data.get("access_token")
+        refresh_token = token_data.get("refresh_token")
+
+        # Clear playlists cache so the new user's real playlists are fetched immediately
+        cache_delete(f"playlists:{user.id}")
+
+        resp.delete_cookie(SPOTIFY_STATE_COOKIE)     # ← now uses 'resp' correctly
+
+        username = "Alex Rivers"
+        profile_image = None
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                me_resp = await client.get(
+                    "https://api.spotify.com/v1/me",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                )
+                if me_resp.status_code == 200:
+                    me_data = me_resp.json()
+                    username = me_data.get("display_name") or me_data.get("id") or "Alex Rivers"
+                    images = me_data.get("images", [])
+                    if images and len(images) > 0:
+                        profile_image = images[0].get("url")
+                else:
+                    logger.warning(f"Spotify /me failed during callback exchange: {me_resp.text}")
+        except Exception as e:
+            logger.warning(f"Failed to fetch profile during callback exchange: {e}")
+
+        user.spotify_token = access_token
+        if refresh_token:
+            user.spotify_refresh_token = refresh_token
+        user.spotify_username = username
+        user.spotify_profile_image = profile_image
+        db.commit()
+
+        success_html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head><title>Authentication Successful</title></head>
+        <body style="background:#09090B;color:#53e076;font-family:sans-serif;text-align:center;padding:50px;">
+            <h3>Spotify Authorization Successful!</h3>
+            <p>Closing window...</p>
+            <script>
+                if (window.opener) {{
+                    window.opener.postMessage({{
+                        type: "SPOTIFY_AUTH_SUCCESS",
+                        username: {json.dumps(username)},
+                        profile_image: {json.dumps(profile_image)}
+                    }}, "*");
+                }}
+                window.close();
+            </script>
+        </body>
+        </html>
+        """
+        return HTMLResponse(content=success_html)
+
     except Exception as e:
-        logger.warning(f"Failed to fetch profile during callback exchange: {e}")
-
-    user.spotify_token = access_token
-    if refresh_token:
-        user.spotify_refresh_token = refresh_token
-    user.spotify_username = username
-    user.spotify_profile_image = profile_image
-    db.commit()
-
-    return {
-        "token": access_token,
-        "refresh_token_saved": bool(refresh_token),
-        "expires_in": token_data.get("expires_in"),
-        "username": username,
-        "profile_image": profile_image,
-    }
+        logger.error(f"Unexpected error during callback exchange: {e}")
+        return HTMLResponse(content=make_error_html("An unexpected error occurred during authentication."), status_code=500)
 # ----------------- PLAYLIST PROXIES -----------------
 
 # Mock catalog matching mockData.js for sandbox developers

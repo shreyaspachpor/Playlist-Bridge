@@ -80,50 +80,12 @@
         return;
       }
 
-      // 2. Real OAuth mode helper: exchange authorization code for real access tokens
+      // 2. Real OAuth mode helper: redirect top-level to exchange authorization code
       if (code && state) {
-        statusText.innerText = "Exchanging Spotify credentials... Please wait.";
-        try {
-          const apiBase = localStorage.getItem('api_base_url') || '';
-          const exchangeUrl = `${apiBase}/api/auth/spotify/callback-exchange?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
-          const response = await fetch(exchangeUrl, {
-            credentials: 'include'
-          });
-          
-          if (!response.ok) {
-            let message = "Callback exchange endpoint returned non-ok response";
-            try {
-              const errorData = await response.json();
-              message = errorData.detail || message;
-            } catch (_) {
-              // Ignore JSON parse errors and keep the fallback message.
-            }
-            throw new Error(message);
-          }
-          
-          const data = await response.json();
-          statusText.innerText = "Authorization completed! Closing...";
-          
-          if (window.opener) {
-            window.opener.postMessage({
-              type: "SPOTIFY_AUTH_SUCCESS",
-              token: data.token,
-              username: data.username || "Alex Rivers",
-              profile_image: data.profile_image || null
-            }, "*");
-          }
-          window.close();
-        } catch (error) {
-          console.error("Token exchange failed:", error);
-          statusText.innerText = error.message || "Error completing authorization. You can close this window.";
-          statusText.style.color = "#ff767b";
-          if (window.opener) {
-            window.opener.postMessage({
-              type: "SPOTIFY_AUTH_ERROR",
-              error: error.message || "Token exchange failed"
-            }, "*");
-          }
-        }
+        statusText.innerText = "Redirecting to complete authorization... Please wait.";
+        const apiBase = localStorage.getItem('api_base_url') || '';
+        const exchangeUrl = `${apiBase}/api/auth/spotify/callback-exchange?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
+        window.location.href = exchangeUrl;
       } else {
         statusText.innerText = "No authorization code or state detected. Close this popup and try again.";
         statusText.style.color = "#ff767b";
