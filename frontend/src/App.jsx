@@ -1637,10 +1637,20 @@ export default function App() {
                         <div className="flex items-center gap-2 w-full sm:w-auto">
                           {/* Manual trigger to invalidate cache and refetch playlists */}
                           <button
-                            onClick={() => {
-                              queryClient.invalidateQueries({ queryKey: ['playlists'] });
-                              queryClient.invalidateQueries({ queryKey: ['ytPlaylists'] });
-                              triggerNotification("Refetching playlists from both platforms...");
+                            onClick={async () => {
+                              try {
+                                triggerNotification("Refreshing playlists from both platforms...");
+                                await Promise.all([
+                                  axios.get('/api/spotify/playlists', { params: { bypass_cache: true } }),
+                                  axios.get('/api/youtube/playlists', { params: { bypass_cache: true } })
+                                ]);
+                                queryClient.invalidateQueries({ queryKey: ['playlists'] });
+                                queryClient.invalidateQueries({ queryKey: ['ytPlaylists'] });
+                                triggerNotification("Playlists refreshed successfully!");
+                              } catch (err) {
+                                console.error(err);
+                                triggerNotification("Failed to refresh playlists.", "error");
+                              }
                             }}
                             className="flex items-center gap-1.5 px-4 py-2.5 bg-surface-container-low hover:bg-surface-container-high border border-outline-variant text-on-surface font-sans text-xs font-semibold rounded-full transition-colors active:scale-95"
                             title="Refresh Playlists"

@@ -8,7 +8,7 @@ from typing import List, Optional
 from fastapi import FastAPI, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse, HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 import httpx
 from dotenv import load_dotenv
 
@@ -1036,7 +1036,12 @@ def delete_session(request: Request, response: Response, db: Session = Depends(g
 
 @app.get("/api/spotify/playlists", response_model=List[schemas.Playlist])
 @limiter.limit("60/minute")
-async def get_spotify_playlists(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
+async def get_spotify_playlists(
+    request: Request,
+    bypass_cache: bool = False,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_session_user)
+):
     """Fetch Spotify playlists, utilizing Redis cache first."""
     if not user or not user.spotify_token:
         raise HTTPException(status_code=401, detail="Spotify not authenticated. Please link your account.")
@@ -1044,10 +1049,11 @@ async def get_spotify_playlists(request: Request, db: Session = Depends(get_db),
     token = get_valid_spotify_token(user, db)
     
     # Check cache first
-    cached_playlists = cache_get(f"playlists:{user.id}")
-    if cached_playlists:
-        logger.info("Serving Spotify playlists from Redis cache.")
-        return cached_playlists
+    if not bypass_cache:
+        cached_playlists = cache_get(f"playlists:{user.id}")
+        if cached_playlists:
+            logger.info("Serving Spotify playlists from Redis cache.")
+            return cached_playlists
 
     logger.info("Fetching playlists from Spotify Web API.")
     spotify_api_url = "https://api.spotify.com/v1/me/playlists"
@@ -1572,7 +1578,12 @@ def parse_youtube_title(raw_title: str):
     return restore(protected), ""
 @app.get("/api/youtube/playlists")
 @limiter.limit("60/minute")
-async def get_youtube_playlists(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_session_user)):
+async def get_youtube_playlists(
+    request: Request,
+    bypass_cache: bool = False,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_session_user)
+):
     """
     Fetch the authenticated user's YouTube Music playlists.
     Used as the SOURCE when transferring YouTube Music → Spotify.
@@ -1589,10 +1600,11 @@ async def get_youtube_playlists(request: Request, db: Session = Depends(get_db),
         return SANDBOX_YOUTUBE_PLAYLISTS
 
     cache_key = f"youtube_playlists:{user.id}"
-    cached = cache_get(cache_key)
-    if cached:
-        logger.info("Serving YouTube playlists from cache.")
-        return cached
+    if not bypass_cache:
+        cached = cache_get(cache_key)
+        if cached:
+            logger.info("Serving YouTube playlists from cache.")
+            return cached
 
     logger.info("Fetching user YouTube playlists from YouTube Data API v3.")
     headers = {"Authorization": f"Bearer {access_token}"}
@@ -2179,15 +2191,17 @@ async def resolve_history_track(
 
         
     try:
-        # Find matching record in db
-        history = db.query(models.TransferHistory).filter(models.TransferHistory.id == history_id).first()
+        from sqlalchemy import func
+        # Find matching record in db with eager loading of tracks
+        history = db.query(models.TransferHistory).options(joinedload(models.TransferHistory.tracks)).filter(models.TransferHistory.id == history_id).first()
         if not history:
             raise HTTPException(status_code=404, detail="Migration history report not found.")
             
-        # Find specific track
+        # Find specific track (case-insensitive and whitespace-trimmed)
+        track_title_stripped = track_title.strip() if track_title else ""
         track = db.query(models.TrackRecord).filter(
             models.TrackRecord.transfer_id == history_id,
-            models.TrackRecord.title == track_title,
+            func.trim(models.TrackRecord.title).ilike(track_title_stripped),
             models.TrackRecord.status == "failed"
         ).first()
         
