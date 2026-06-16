@@ -1,24 +1,56 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import axios from 'axios';
 
-export default function ManualMatchModal({ isOpen, onClose, track, onResolve }) {
+export default function ManualMatchModal({ isOpen, onClose, track, onResolve, platform }) {
   const [searchQuery, setSearchQuery] = useState(track ? `${track.title} ${track.artist}` : '');
-  const [selectedAlt, setSelectedAlt] = useState(track?.alternatives?.[0] || null);
-  const [filteredAlts, setFilteredAlts] = useState(track?.alternatives || []);
+  const [selectedAlt, setSelectedAlt] = useState(null);
+  const [filteredAlts, setFilteredAlts] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !track) return;
+    
+    // Set initial list from track alternatives if any, or default to empty
+    setFilteredAlts(track.alternatives || []);
+    if (track.alternatives && track.alternatives.length > 0) {
+      setSelectedAlt(track.alternatives[0]);
+    } else {
+      setSelectedAlt(null);
+    }
+  }, [track, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !searchQuery.trim()) return;
+
+    const delayDebounce = setTimeout(async () => {
+      setIsLoading(true);
+      try {
+        const res = await axios.get('/api/search', {
+          params: {
+            query: searchQuery,
+            platform: platform || 'spotify'
+          }
+        });
+        setFilteredAlts(res.data);
+        if (res.data.length > 0) {
+          setSelectedAlt(res.data[0]);
+        } else {
+          setSelectedAlt(null);
+        }
+      } catch (err) {
+        console.error("Error searching platform tracks:", err);
+      } finally {
+        setIsLoading(false);
+      }
+    }, 450);
+
+    return () => clearTimeout(delayDebounce);
+  }, [searchQuery, platform, isOpen]);
 
   if (!isOpen || !track) return null;
 
   const handleSearchChange = (e) => {
-    const query = e.target.value;
-    setSearchQuery(query);
-    
-    // Simulate active query filtering
-    if (track.alternatives) {
-      const filtered = track.alternatives.filter(alt => 
-        alt.title.toLowerCase().includes(query.toLowerCase()) || 
-        alt.artist.toLowerCase().includes(query.toLowerCase())
-      );
-      setFilteredAlts(filtered);
-    }
+    setSearchQuery(e.target.value);
   };
 
   const handleApply = () => {
@@ -65,14 +97,14 @@ export default function ManualMatchModal({ isOpen, onClose, track, onResolve }) 
 
           {/* Search bar simulation */}
           <div className="space-y-2">
-            <label className="block font-label-mono text-label-mono text-on-surface-variant uppercase">Search Destination Repository</label>
+            <label className="block font-label-mono text-label-mono text-on-surface-variant uppercase">Search Destination Repository ({platform})</label>
             <div className="relative">
               <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">search</span>
               <input 
                 value={searchQuery}
                 onChange={handleSearchChange}
                 className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg py-3 pl-10 pr-4 text-body-sm focus:border-primary focus:ring-1 focus:ring-primary transition-all outline-none text-on-surface" 
-                placeholder="Search songs or paste YouTube URLs..." 
+                placeholder={`Search ${platform} tracks...`} 
                 type="text"
               />
             </div>
@@ -86,7 +118,12 @@ export default function ManualMatchModal({ isOpen, onClose, track, onResolve }) 
             </div>
             
             <div className="space-y-2">
-              {filteredAlts.length > 0 ? (
+              {isLoading ? (
+                <div className="text-center py-10 glass-card rounded-xl border border-outline-variant text-on-surface-variant flex flex-col items-center justify-center gap-3">
+                  <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
+                  <p className="font-body-sm text-xs">Searching {platform || 'platform'}...</p>
+                </div>
+              ) : filteredAlts.length > 0 ? (
                 filteredAlts.map((alt) => {
                   const isSelected = selectedAlt?.id === alt.id;
                   return (

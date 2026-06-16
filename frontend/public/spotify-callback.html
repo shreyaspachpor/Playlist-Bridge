@@ -63,19 +63,33 @@
         return;
       }
 
-      // 1. Authorization successful: notify opener and close popup
+      // 1. Authorization successful: notify opener and close popup, or redirect on mobile
       if (token) {
-        statusText.innerText = "Authorization approved! Syncing...";
+        statusText.innerText = "Authorization approved! Redirecting to app...";
         setTimeout(() => {
           if (window.opener) {
-            window.opener.postMessage({
-              type: "SPOTIFY_AUTH_SUCCESS",
-              token: token,
-              username: username,
-              profile_image: urlParams.get("profile_image") || null
-            }, "*");
+            try {
+              window.opener.postMessage({
+                type: "SPOTIFY_AUTH_SUCCESS",
+                token: token,
+                username: username,
+                profile_image: urlParams.get("profile_image") || null
+              }, "*");
+              
+              // Close popup
+              window.close();
+              
+              // Fallback redirect if window.close() is blocked or ignored by the mobile browser
+              setTimeout(() => {
+                window.location.href = window.location.origin;
+              }, 1200);
+            } catch (e) {
+              window.location.href = window.location.origin;
+            }
+          } else {
+            // No opener (e.g. mobile tab instead of popup): redirect directly to app home
+            window.location.href = window.location.origin;
           }
-          window.close();
         }, 1000);
         return;
       }

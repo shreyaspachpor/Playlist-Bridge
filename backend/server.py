@@ -2024,6 +2024,113 @@ async def match_and_add_spotify_track(req: MatchSpotifyTrackRequest, request: Re
         return {"status": "failed", "confidence": 0, "reason": "METADATA MISMATCH", "alternatives": [], "spotify_track_id": None}
 
 
+@app.get("/api/search")
+@limiter.limit("60/minute")
+async def search_platform_tracks(
+    request: Request,
+    query: str = Query(...),
+    platform: str = Query(...),  # "spotify" or "youtube"
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_session_user)
+):
+    """Search tracks on Spotify or YouTube Music to resolve match conflicts."""
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    
+    query = query.strip()
+    if not query:
+        return []
+
+    logger.info(f"User {user.id} searching for '{query}' on platform: {platform}")
+
+    if platform.lower() == "spotify":
+        if not user.spotify_token:
+            raise HTTPException(status_code=400, detail="Spotify not linked.")
+        try:
+            access_token = get_valid_spotify_token(user, db)
+            headers = {"Authorization": f"Bearer {access_token}"}
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get(
+                    "https://api.spotify.com/v1/search",
+                    headers=headers,
+                    params={"q": query, "type": "track", "limit": 5}
+                )
+            if resp.status_code != 200:
+                logger.error(f"Spotify search failed: {resp.text}")
+                return []
+            
+            data = resp.json()
+            tracks = data.get("tracks", {}).get("items", [])
+            results = []
+            for t in tracks:
+                duration_ms = t.get("duration_ms", 0)
+                mins = duration_ms // 60000
+                secs = (duration_ms % 60000) // 1000
+                duration_str = f"{mins}:{secs:02d}"
+                results.append({
+                    "id": t.get("uri"),  # Spotify URI
+                    "title": t.get("name"),
+                    "artist": ", ".join([a.get("name") for a in t.get("artists", [])]),
+                    "album": t.get("album", {}).get("name"),
+                    "duration": duration_str,
+                    "confidence": 100
+                })
+            return results
+        except Exception as err:
+            logger.error(f"Failed Spotify search: {err}")
+            return []
+
+    elif platform.lower() == "youtube":
+        # Check if sandbox mode (or no token)
+        if not user.youtube_token or user.youtube_token.startswith("mock_"):
+            # Mock results for Sandbox mode
+            return [
+                { "id": f"mock_yt_vid_{i}", "title": f"{query} (Option {i})", "artist": "Various Artists", "album": "Sandbox Album", "duration": "3:30", "confidence": 100 }
+                for i in range(1, 4)
+            ]
+        try:
+            access_token = get_valid_youtube_token(user, db)
+            headers = {"Authorization": f"Bearer {access_token}"}
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get(
+                    "https://www.googleapis.com/youtube/v3/search",
+                    headers=headers,
+                    params={
+                        "part": "snippet",
+                        "q": query,
+                        "type": "video",
+                        "videoCategoryId": "10",  # Music category
+                        "maxResults": 5
+                    }
+                )
+            if resp.status_code != 200:
+                logger.error(f"YouTube search failed: {resp.text}")
+                return []
+            
+            data = resp.json()
+            items = data.get("items", [])
+            results = []
+            for item in items:
+                video_id = item.get("id", {}).get("videoId")
+                if not video_id:
+                    continue
+                snippet = item.get("snippet", {})
+                results.append({
+                    "id": video_id,
+                    "title": snippet.get("title"),
+                    "artist": snippet.get("channelTitle"),
+                    "album": "YouTube Music",
+                    "duration": "N/A",
+                    "confidence": 100
+                })
+            return results
+        except Exception as err:
+            logger.error(f"Failed YouTube search: {err}")
+            return []
+    else:
+        raise HTTPException(status_code=400, detail="Invalid platform.")
+
+
 # ----------------- HISTORY RECORDS ROUTING -----------------
 
 

@@ -891,6 +891,7 @@ export default function App() {
           onClose={() => setSelectedFailedTrack(null)}
           track={selectedFailedTrack}
           onResolve={handleResolveMatch}
+          platform={currentReport?.destination}
         />
       )}
 
