@@ -262,6 +262,10 @@ def get_session_user(request: Request, response: Response, db: Session = Depends
     from datetime import datetime, timedelta
         
     session_id = request.cookies.get("playlistbridge_session")
+    auth_header = request.headers.get("Authorization")
+    if auth_header and auth_header.startswith("Bearer "):
+        session_id = auth_header.split(" ", 1)[1]
+        
     user = None
     if session_id:
         user = db.query(models.User).filter(models.User.id == session_id).first()
