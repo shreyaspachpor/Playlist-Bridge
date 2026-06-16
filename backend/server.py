@@ -2124,7 +2124,7 @@ async def resolve_history_track(
     logger.info(f"Resolving track record in history {history_id}: {track_title}")
     
     # If real YouTube playlist and video ID, add it to the YouTube Music playlist
-    if youtube_playlist_id and youtube_video_id and not youtube_playlist_id.startswith("mock_"):
+    if youtube_playlist_id and youtube_video_id and not youtube_playlist_id.startswith("mock_") and not youtube_video_id.startswith("mock_") and not youtube_video_id.startswith("alt_"):
         try:
             access_token = get_valid_youtube_token(user, db)
             # Close db early to avoid holding connection during external API call
@@ -2163,7 +2163,7 @@ async def resolve_history_track(
         db = database.SessionLocal()
 
     # If real Spotify playlist and track URI, add it to the Spotify playlist
-    if spotify_playlist_id and spotify_track_uri and not spotify_playlist_id.startswith("mock_"):
+    if spotify_playlist_id and spotify_track_uri and not spotify_playlist_id.startswith("mock_") and not spotify_track_uri.startswith("mock_") and not spotify_track_uri.startswith("alt_"):
         try:
             access_token = get_valid_spotify_token(user, db)
             db.close()
