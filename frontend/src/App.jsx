@@ -22,12 +22,8 @@ function getCookie(name) {
   return null;
 }
 
-// Manually attach CSRF token and Session ID for cross-origin requests
+// Manually attach Session ID for cross-origin requests
 axios.interceptors.request.use((config) => {
-  const csrf = getCookie('playlistbridge_csrf');
-  if (csrf) {
-    config.headers['X-CSRF-Token'] = csrf;
-  }
   const sessionToken = localStorage.getItem('playlistbridge_session');
   if (sessionToken) {
     config.headers['Authorization'] = `Bearer ${sessionToken}`;
@@ -175,7 +171,7 @@ export default function App() {
     }
   });
 
-  const playlistsList = serverPlaylists || [];
+  const playlistsList = sessionData?.spotify_connected ? (serverPlaylists || []) : [];
 
   // 1c. Fetch YouTube Music playlists for the youtube_to_spotify direction
   const { data: ytPlaylists, isLoading: isYtPlaylistsLoading } = useQuery({
@@ -192,7 +188,7 @@ export default function App() {
 
   // Active playlist list based on current direction
   const activePlaylistsList = transferDirection === 'youtube_to_spotify'
-    ? (ytPlaylists || SANDBOX_YOUTUBE_PLAYLISTS)
+    ? (sessionData?.youtube_connected ? (ytPlaylists || []) : [])
     : playlistsList;
 
   // 1b. Fetch tracks for the focused playlist
@@ -1638,15 +1634,30 @@ export default function App() {
                             YT → SP
                           </button>
                         </div>
-                        <div className="relative">
-                          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">search</span>
-                          <input 
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className="bg-surface-container-lowest border border-outline-variant rounded-full py-2.5 pl-10 pr-4 text-xs focus:border-primary focus:ring-1 focus:ring-primary transition-all w-full sm:w-56 outline-none text-on-surface" 
-                            placeholder="Search playlists..." 
-                            type="text"
-                          />
+                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                          <button
+                            onClick={() => {
+                              queryClient.invalidateQueries({ queryKey: ['playlists'] });
+                              queryClient.invalidateQueries({ queryKey: ['ytPlaylists'] });
+                              triggerNotification("Refetching playlists from both platforms...");
+                            }}
+                            className="flex items-center gap-1.5 px-4 py-2.5 bg-surface-container-low hover:bg-surface-container-high border border-outline-variant text-on-surface font-sans text-xs font-semibold rounded-full transition-colors active:scale-95"
+                            title="Refresh Playlists"
+                          >
+                            <span className="material-symbols-outlined text-[16px] animate-spin-hover">refresh</span>
+                            <span>Refresh</span>
+                          </button>
+                          
+                          <div className="relative flex-grow sm:flex-grow-0">
+                            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">search</span>
+                            <input 
+                              value={searchQuery}
+                              onChange={(e) => setSearchQuery(e.target.value)}
+                              className="bg-surface-container-lowest border border-outline-variant rounded-full py-2.5 pl-10 pr-4 text-xs focus:border-primary focus:ring-1 focus:ring-primary transition-all w-full sm:w-56 outline-none text-on-surface" 
+                              placeholder="Search playlists..." 
+                              type="text"
+                            />
+                          </div>
                         </div>
                       </div>
                     </div>

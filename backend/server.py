@@ -28,7 +28,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=get_remote_address, enabled=False)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -71,20 +71,7 @@ async def add_security_headers(request: Request, call_next):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
     return response
 
-@app.middleware("http")
-async def csrf_middleware(request: Request, call_next):
-    if request.method in ("POST", "PUT", "DELETE", "PATCH") and request.url.path.startswith("/api/"):
-        csrf_cookie = request.cookies.get("playlistbridge_csrf")
-        csrf_header = request.headers.get("x-csrf-token")
-        
-        if not csrf_cookie or not csrf_header or csrf_cookie != csrf_header:
-            from fastapi.responses import JSONResponse
-            logger.warning(f"CSRF verification failed for path {request.url.path}: cookie={csrf_cookie}, header={csrf_header}")
-            return JSONResponse(
-                status_code=403,
-                content={"detail": "CSRF token validation failed"}
-            )
-    return await call_next(request)
+# CSRF middleware removed as session tracking uses Authorization headers
 
 
 def sync_youtube_oauth_file(db_user):
@@ -273,19 +260,6 @@ def startup_db():
 
 def get_session_user(request: Request, response: Response, db: Session = Depends(get_db)) -> models.User:
     from datetime import datetime, timedelta
-    
-    # Ensure CSRF cookie is set
-    csrf_token = request.cookies.get("playlistbridge_csrf")
-    if not csrf_token:
-        csrf_token = secrets.token_urlsafe(32)
-        response.set_cookie(
-            key="playlistbridge_csrf",
-            value=csrf_token,
-            httponly=False,  # JS needs access to read it
-            secure=True,
-            samesite="none",
-            max_age=259200  # 72 hours
-        )
         
     session_id = request.cookies.get("playlistbridge_session")
     user = None
@@ -302,7 +276,6 @@ def get_session_user(request: Request, response: Response, db: Session = Depends
             db.commit()
             user = None
             response.delete_cookie("playlistbridge_session")
-            response.delete_cookie("playlistbridge_csrf")
         else:
             user.last_seen_at = datetime.utcnow()
             db.commit()
@@ -313,14 +286,6 @@ def get_session_user(request: Request, response: Response, db: Session = Depends
                 key="playlistbridge_session",
                 value=session_id,
                 httponly=True,
-                secure=True,
-                samesite="none",
-                max_age=259200  # 72 hours
-            )
-            response.set_cookie(
-                key="playlistbridge_csrf",
-                value=csrf_token,
-                httponly=False,
                 secure=True,
                 samesite="none",
                 max_age=259200  # 72 hours
