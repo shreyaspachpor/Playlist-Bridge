@@ -1142,63 +1142,74 @@ async def get_playlist_tracks(playlist_id: str, request: Request, db: Session = 
         logger.info(f"Serving tracks for playlist {playlist_id} from cache.")
         return cached_tracks
 
-    logger.info(f"Fetching tracks for playlist {playlist_id} from Spotify API.")
-    spotify_tracks_url = f"https://api.spotify.com/v1/playlists/{playlist_id}/items"
+    logger.info(f"Fetching tracks for playlist {playlist_id} from Spotify API (paginated).")
     headers = {"Authorization": f"Bearer {token}"}
+    tracks_list = []
+    
+    current_url = f"https://api.spotify.com/v1/playlists/{playlist_id}/items?limit=100"
+    total_processed = 0
     
     async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.get(spotify_tracks_url, headers=headers)
-        if response.status_code != 200:
-            logger.error(f"Spotify tracks endpoint failure: {response.text}")
-            raise HTTPException(status_code=response.status_code, detail="Failed to fetch tracks.")
-            
-        tracks_data = response.json()
-        tracks_list = []
-        
-        for idx, item in enumerate(tracks_data.get("items", [])):
-            track_node = item.get("track") or item.get("item")
-            if not track_node:
-                continue
+        while current_url:
+            response = await client.get(current_url, headers=headers)
+            if response.status_code != 200:
+                logger.error(f"Spotify tracks endpoint failure: {response.text}")
+                raise HTTPException(status_code=response.status_code, detail="Failed to fetch tracks.")
                 
-            artists = ", ".join([a.get("name") for a in track_node.get("artists", [])])
-            album = track_node.get("album", {}).get("name")
-            duration_ms = track_node.get("duration_ms", 0)
+            tracks_data = response.json()
+            items = tracks_data.get("items", [])
             
-            # format duration ms -> m:ss
-            minutes = int(duration_ms / 1000 / 60)
-            seconds = int((duration_ms / 1000) % 60)
-            duration_str = f"{minutes}:{seconds:02d}"
-            
-            track_id = track_node.get("id") or str(uuid.uuid4())
-            
-            # DEFAULT OUTCOMES: Inject an index error for conflict resolution demo
-            if idx == 2:  # Inject exactly one failed track to showcase the conflict resolution modal!
-                track_status = "failed"
-                confidence = 0
-                reason = "METADATA MISMATCH"
-                alternatives = [
-                    { "id": "alt_x1", "title": f"{track_node.get('name')} (Remix)", "artist": artists, "album": "Custom Vaults", "duration": duration_str, "confidence": 91 },
-                    { "id": "alt_x2", "title": f"{track_node.get('name')} (Live)", "artist": artists, "album": "Live Sessions", "duration": duration_str, "confidence": 85 }
-                ]
-            else:
-                track_status = "matched"
-                confidence = 98 - (idx % 3)
-                reason = None
-                alternatives = None
+            for item in items:
+                track_node = item.get("track") or item.get("item")
+                if not track_node:
+                    continue
+                    
+                artists = ", ".join([a.get("name") for a in track_node.get("artists", [])])
+                album = track_node.get("album", {}).get("name")
+                duration_ms = track_node.get("duration_ms", 0)
+                
+                # format duration ms -> m:ss
+                minutes = int(duration_ms / 1000 / 60)
+                seconds = int((duration_ms / 1000) % 60)
+                duration_str = f"{minutes}:{seconds:02d}"
+                
+                track_id = track_node.get("id") or str(uuid.uuid4())
+                
+                # DEFAULT OUTCOMES: Inject an index error for conflict resolution demo
+                if total_processed == 2:  # Inject exactly one failed track to showcase the conflict resolution modal!
+                    track_status = "failed"
+                    confidence = 0
+                    reason = "METADATA MISMATCH"
+                    alternatives = [
+                        { "id": "alt_x1", "title": f"{track_node.get('name')} (Remix)", "artist": artists, "album": "Custom Vaults", "duration": duration_str, "confidence": 91 },
+                        { "id": "alt_x2", "title": f"{track_node.get('name')} (Live)", "artist": artists, "album": "Live Sessions", "duration": duration_str, "confidence": 85 }
+                    ]
+                else:
+                    track_status = "matched"
+                    confidence = max(50, 98 - (total_processed % 3))
+                    reason = None
+                    alternatives = None
 
-            t = {
-                "id": track_id,
-                "title": track_node.get("name"),
-                "artist": artists,
-                "album": album,
-                "duration": duration_str,
-                "status": track_status,
-                "confidence": confidence,
-                "reason": reason,
-                "alternatives": alternatives
-            }
-            tracks_list.append(t)
-            
+                t = {
+                    "id": track_id,
+                    "title": track_node.get("name"),
+                    "artist": artists,
+                    "album": album,
+                    "duration": duration_str,
+                    "status": track_status,
+                    "confidence": confidence,
+                    "reason": reason,
+                    "alternatives": alternatives
+                }
+                tracks_list.append(t)
+                total_processed += 1
+                
+            # Follow next page URL
+            current_url = tracks_data.get("next")
+            # Safety safeguard: cap total fetched tracks at 1000 songs to protect memory/performance
+            if len(tracks_list) >= 1000:
+                break
+                
         # Write to cache
         cache_set(f"tracks:{playlist_id}", tracks_list, expire_seconds=300)
         return tracks_list
@@ -2060,7 +2071,8 @@ async def search_platform_tracks(
 
     logger.info(f"User {user.id} searching for '{query}' on platform: {platform}")
 
-    if platform.lower() == "spotify":
+    platform_lower = platform.lower()
+    if "spotify" in platform_lower:
         if not user.spotify_token:
             raise HTTPException(status_code=400, detail="Spotify not linked.")
         try:
@@ -2097,7 +2109,7 @@ async def search_platform_tracks(
             logger.error(f"Failed Spotify search: {err}")
             return []
 
-    elif platform.lower() == "youtube":
+    elif "youtube" in platform_lower:
         # Check if sandbox mode (or no token)
         if not user.youtube_token or user.youtube_token.startswith("mock_"):
             # Mock results for Sandbox mode
