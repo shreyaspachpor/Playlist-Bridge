@@ -68,6 +68,22 @@ export default function App() {
   // Guards the profile-sync effect from restoring the session right after a manual disconnect
   const isLoggingOutRef = useRef(false);
 
+  // WebView/mobile redirect callback bypass: extract session_id from URL query params
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlSessionId = params.get('session_id');
+    if (urlSessionId) {
+      localStorage.setItem('playlistbridge_session', urlSessionId);
+      // Remove session_id from URL bar to keep it clean
+      params.delete('session_id');
+      const newQuery = params.toString();
+      const newPath = window.location.pathname + (newQuery ? `?${newQuery}` : '');
+      window.history.replaceState({}, document.title, newPath);
+      // Invalidate query to trigger immediate refetch with the new token
+      queryClient.invalidateQueries({ queryKey: ['session'] });
+    }
+  }, [queryClient]);
+
   // Transfer direction: 'spotify_to_youtube' (existing) | 'youtube_to_spotify' (new)
   const [transferDirection, setTransferDirection] = useState(
     () => localStorage.getItem('transfer_direction') || 'spotify_to_youtube'
@@ -360,8 +376,13 @@ export default function App() {
       const left = window.screen.width / 2 - popupWidth / 2;
       const top = window.screen.height / 2 - popupHeight / 2;
       
+      const sessionToken = localStorage.getItem('playlistbridge_session');
+      const authUrl = sessionToken 
+        ? `${API_BASE}/api/auth/spotify?session_id=${encodeURIComponent(sessionToken)}` 
+        : `${API_BASE}/api/auth/spotify`;
+
       spotifyPopupRef.current = window.open(
-        `${API_BASE}/api/auth/spotify`, 
+        authUrl, 
         'Spotify Authorization', 
         `width=${popupWidth},height=${popupHeight},top=${top},left=${left}`
       );

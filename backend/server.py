@@ -440,7 +440,7 @@ def is_youtube_sandbox():
 
 @app.get("/api/auth/spotify")
 @limiter.limit("10/minute")
-def spotify_login(request: Request):
+def spotify_login(request: Request, session_id: Optional[str] = Query(None)):
     """Redirects popup window to Spotify login."""
     if is_spotify_sandbox():
         raise HTTPException(
@@ -450,7 +450,8 @@ def spotify_login(request: Request):
     
     # Real Spotify authorize redirect URL
     import urllib.parse
-    state = secrets.token_urlsafe(32)
+    raw_state = secrets.token_urlsafe(32)
+    state = f"{session_id}:{raw_state}" if session_id else raw_state
     query = urllib.parse.urlencode({
         "client_id": SPOTIFY_CLIENT_ID,
         "response_type": "code",
@@ -496,10 +497,24 @@ async def spotify_callback_exchange(
     if is_spotify_sandbox():
         return make_error_redirect("Spotify Client credentials are not configured.")
 
+    # Parse state for session_id (used to bypass cookie blocking in WebViews)
+    parsed_session_id = None
+    raw_state = state
+    if ":" in state:
+        parsed_session_id, raw_state = state.split(":", 1)
+
     expected_state = request.cookies.get(SPOTIFY_STATE_COOKIE)
-    if not expected_state or not secrets.compare_digest(expected_state, state):
-        logger.error("Spotify OAuth state validation failed (cookie missing or mismatched).")
-        return make_error_redirect("Invalid state parameter (CSRF validation failed).")
+    if expected_state:
+        expected_raw_state = expected_state.split(":", 1)[1] if ":" in expected_state else expected_state
+        if not secrets.compare_digest(expected_raw_state, raw_state):
+            logger.error("Spotify OAuth state validation failed.")
+            return make_error_redirect("Invalid state parameter (CSRF validation failed).")
+
+    # Overwrite dependency user if session_id is encoded in state
+    if parsed_session_id:
+        real_user = db.query(models.User).filter(models.User.id == parsed_session_id).first()
+        if real_user:
+            user = real_user
 
     logger.info("Exchanging Spotify authentication code for access tokens.")
 
@@ -557,6 +572,7 @@ async def spotify_callback_exchange(
         params = {
             "token": "success",
             "username": username,
+            "session_id": user.id,
         }
         if profile_image:
             params["profile_image"] = profile_image
@@ -657,6 +673,7 @@ def get_auth_session(request: Request, db: Session = Depends(get_db), user: mode
         
     return {
         "valid": True,
+        "session_id": user.id if user else None,
         "spotify_connected": spotify_connected,
         "youtube_connected": youtube_connected,
         "username": user.spotify_username if user else None,

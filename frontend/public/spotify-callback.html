@@ -49,6 +49,7 @@
       const state = urlParams.get("state");
       const token = urlParams.get("token");
       const username = urlParams.get("username") || "Alex Rivers";
+      const session_id = urlParams.get("session_id");
       const oauthError = urlParams.get("error");
 
       if (oauthError) {
@@ -66,12 +67,14 @@
       // 1. Authorization successful: notify opener and close popup, or redirect on mobile
       if (token) {
         statusText.innerText = "Authorization approved! Redirecting to app...";
+        const appUrl = session_id ? `${window.location.origin}?session_id=${encodeURIComponent(session_id)}` : window.location.origin;
         setTimeout(() => {
           if (window.opener) {
             try {
               window.opener.postMessage({
                 type: "SPOTIFY_AUTH_SUCCESS",
                 token: token,
+                session_id: session_id,
                 username: username,
                 profile_image: urlParams.get("profile_image") || null
               }, "*");
@@ -81,14 +84,14 @@
               
               // Fallback redirect if window.close() is blocked or ignored by the mobile browser
               setTimeout(() => {
-                window.location.href = window.location.origin;
+                window.location.href = appUrl;
               }, 1200);
             } catch (e) {
-              window.location.href = window.location.origin;
+              window.location.href = appUrl;
             }
           } else {
             // No opener (e.g. mobile tab instead of popup): redirect directly to app home
-            window.location.href = window.location.origin;
+            window.location.href = appUrl;
           }
         }, 1000);
         return;
