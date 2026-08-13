@@ -1,7 +1,13 @@
 import os
+import base64
+import logging
+from fastapi import Depends, Request, Response
+from sqlalchemy.orm import Session
+from cryptography.fernet import Fernet
+from sqlalchemy import String, TypeDecorator
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
-from dotenv import load_dotenv
 
 # Load environment variables
 load_dotenv()
@@ -55,7 +61,7 @@ def get_db():
         db.close()
 
 
-import logging
+
 logger = logging.getLogger("server")
 
 # Load or generate encryption key
@@ -80,8 +86,6 @@ if not ENCRYPTION_KEY:
             logger.warning(f"Could not generate/save local encryption key: {e}")
             ENCRYPTION_KEY = "fallback_encryption_key_needs_to_be_32_bytes_long="
 
-from cryptography.fernet import Fernet
-from sqlalchemy import TypeDecorator, String
 
 try:
     fernet = Fernet(ENCRYPTION_KEY.encode())
@@ -122,3 +126,109 @@ class EncryptedString(TypeDecorator):
         if value is None:
             return None
         return decrypt_token(value)
+
+
+def startup_db():
+
+    logger.info("Initializing relational database tables...")
+
+    database.Base.metadata.create_all(bind=engine)
+
+    
+
+    # Auto-migration: add youtube_playlist_id column and users profile columns if not exists
+
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+
+    try:
+
+        columns = [c["name"] for c in inspector.get_columns("transfer_history")]
+
+        if "youtube_playlist_id" not in columns:
+
+            logger.info("Adding youtube_playlist_id column to transfer_history table...")
+
+            with engine.connect() as conn:
+
+                conn.execute(text("ALTER TABLE transfer_history ADD COLUMN youtube_playlist_id VARCHAR"))
+
+                conn.commit()
+
+        if "spotify_playlist_id" not in columns:
+
+            logger.info("Adding spotify_playlist_id column to transfer_history table...")
+
+            with engine.connect() as conn:
+
+                conn.execute(text("ALTER TABLE transfer_history ADD COLUMN spotify_playlist_id VARCHAR"))
+
+                conn.commit()
+
+        if "user_id" not in columns:
+
+            logger.info("Adding user_id column to transfer_history table...")
+
+            with engine.connect() as conn:
+
+                conn.execute(text("ALTER TABLE transfer_history ADD COLUMN user_id VARCHAR"))
+
+                conn.commit()
+
+                
+
+        user_columns = [c["name"] for c in inspector.get_columns("users")]
+
+        with engine.connect() as conn:
+
+            needs_commit = False
+
+            if "spotify_username" not in user_columns:
+
+                logger.info("Adding spotify_username column to users table...")
+
+                conn.execute(text("ALTER TABLE users ADD COLUMN spotify_username VARCHAR"))
+
+                needs_commit = True
+
+            if "spotify_profile_image" not in user_columns:
+
+                logger.info("Adding spotify_profile_image column to users table...")
+
+                conn.execute(text("ALTER TABLE users ADD COLUMN spotify_profile_image VARCHAR"))
+
+                needs_commit = True
+
+            if "created_at" not in user_columns:
+
+                logger.info("Adding created_at column to users table...")
+
+                conn.execute(text("ALTER TABLE users ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
+
+                needs_commit = True
+
+            if "last_seen_at" not in user_columns:
+
+                logger.info("Adding last_seen_at column to users table...")
+
+                conn.execute(text("ALTER TABLE users ADD COLUMN last_seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
+
+                needs_commit = True
+
+            if needs_commit:
+
+                conn.commit()
+
+    except Exception as e:
+
+        logger.warning(f"Could not check or alter database schema: {e}")
+
+    
+
+    # Startup initialization
+
+    pass
+
+
+
