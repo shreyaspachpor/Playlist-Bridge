@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { mockFaqs, SANDBOX_YOUTUBE_PLAYLISTS } from './mockData';
+import { mockFaqs } from './mockData';
 import TransferDemo from './components/TransferDemo';
 import Tabs from './components/ui/Tabs';
 import ThemeToggle from './components/ui/ThemeToggle';
@@ -19,15 +19,6 @@ axios.defaults.baseURL = API_BASE;
 axios.defaults.withCredentials = true;
 axios.defaults.xsrfCookieName = 'playlistbridge_csrf';
 axios.defaults.xsrfHeaderName = 'X-CSRF-Token';
-
-// Helper to read cookies
-function getCookie(name) {
-  if (typeof document === 'undefined') return null;
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) return parts.pop().split(';').shift();
-  return null;
-}
 
 // Manually attach Session ID for cross-origin requests
 axios.interceptors.request.use((config) => {
@@ -146,6 +137,8 @@ export default function App() {
   // Automatically update routing/profile based on sessionData
   useEffect(() => {
     if (!isSessionLoading && sessionData) {
+      // Routing follows the server session, which only exists after the query resolves.
+      /* eslint-disable react-hooks/set-state-in-effect */
       if (sessionData.valid && sessionData.spotify_connected && sessionData.youtube_connected) {
         setActiveRoute('dashboard');
         setConnectedServices(prev => ({
@@ -177,6 +170,7 @@ export default function App() {
         setActiveRoute('landing');
         setConnectedServices(prev => ({ ...prev, spotify: false, youtubeMusic: false }));
       }
+      /* eslint-enable react-hooks/set-state-in-effect */
     }
   }, [sessionData, isSessionLoading]);
 
@@ -764,7 +758,7 @@ export default function App() {
       const durationStr = `${minutes > 0 ? `${minutes}m ` : ''}${seconds}s`;
  
       const historyRecord = {
-        id: `hist_${Date.now()}`,
+        id: `hist_${crypto.randomUUID()}`,
         playlist_id: prev.playlistId,
         playlist_name: prev.playlistName,
         playlist_artwork: prev.playlistArtwork,
@@ -915,7 +909,8 @@ export default function App() {
 
       {/* Manual Matching resolution modal */}
       {selectedFailedTrack && (
-        <ManualMatchModal 
+        <ManualMatchModal
+          key={selectedFailedTrack.id ?? `${selectedFailedTrack.title}-${selectedFailedTrack.artist}`}
           isOpen={!!selectedFailedTrack}
           onClose={() => setSelectedFailedTrack(null)}
           track={selectedFailedTrack}

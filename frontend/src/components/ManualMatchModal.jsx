@@ -3,21 +3,10 @@ import axios from 'axios';
 
 export default function ManualMatchModal({ isOpen, onClose, track, onResolve, platform }) {
   const [searchQuery, setSearchQuery] = useState(track ? `${track.title} ${track.artist}` : '');
-  const [selectedAlt, setSelectedAlt] = useState(null);
-  const [filteredAlts, setFilteredAlts] = useState([]);
+  // Starts from the track's own alternatives; App keys this modal by track, so a new track remounts it.
+  const [selectedAlt, setSelectedAlt] = useState(track?.alternatives?.[0] ?? null);
+  const [filteredAlts, setFilteredAlts] = useState(track?.alternatives || []);
   const [isLoading, setIsLoading] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen || !track) return;
-    
-    // Set initial list from track alternatives if any, or default to empty
-    setFilteredAlts(track.alternatives || []);
-    if (track.alternatives && track.alternatives.length > 0) {
-      setSelectedAlt(track.alternatives[0]);
-    } else {
-      setSelectedAlt(null);
-    }
-  }, [track, isOpen]);
 
   useEffect(() => {
     if (!isOpen || !searchQuery.trim()) return;

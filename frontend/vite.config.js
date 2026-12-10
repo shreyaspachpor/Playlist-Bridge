@@ -11,10 +11,13 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host:'127.0.0.1',
-    https: {
-      cert: fs.readFileSync(path.join(certDir, "localhost.pem")),
-      key: fs.readFileSync(path.join(certDir, "localhost-key.pem")),
-    },
+    // Local HTTPS (Spotify OAuth needs it) only when the mkcert files exist; plain HTTP otherwise.
+    https: fs.existsSync(path.join(certDir, "localhost.pem"))
+      ? {
+          cert: fs.readFileSync(path.join(certDir, "localhost.pem")),
+          key: fs.readFileSync(path.join(certDir, "localhost-key.pem")),
+        }
+      : undefined,
     proxy: {
       "/api": {
         target: "http://127.0.0.1:5000",
