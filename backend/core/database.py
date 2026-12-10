@@ -139,106 +139,23 @@ class EncryptedString(TypeDecorator):
 
 
 def startup_db():
-
     logger.info("Initializing relational database tables...")
-
     Base.metadata.create_all(bind=engine)
 
-    
-
-    # Auto-migration: add youtube_playlist_id column and users profile columns if not exists
-
+    # create_all never alters existing tables: add any model column the live table is missing.
+    # shortcut: additive only (no renames, type changes or drops); switch to Alembic if those are needed.
     from sqlalchemy import inspect, text
-
     inspector = inspect(engine)
-
     try:
-
-        columns = [c["name"] for c in inspector.get_columns("transfer_history")]
-
-        if "youtube_playlist_id" not in columns:
-
-            logger.info("Adding youtube_playlist_id column to transfer_history table...")
-
-            with engine.connect() as conn:
-
-                conn.execute(text("ALTER TABLE transfer_history ADD COLUMN youtube_playlist_id VARCHAR"))
-
-                conn.commit()
-
-        if "spotify_playlist_id" not in columns:
-
-            logger.info("Adding spotify_playlist_id column to transfer_history table...")
-
-            with engine.connect() as conn:
-
-                conn.execute(text("ALTER TABLE transfer_history ADD COLUMN spotify_playlist_id VARCHAR"))
-
-                conn.commit()
-
-        if "user_id" not in columns:
-
-            logger.info("Adding user_id column to transfer_history table...")
-
-            with engine.connect() as conn:
-
-                conn.execute(text("ALTER TABLE transfer_history ADD COLUMN user_id VARCHAR"))
-
-                conn.commit()
-
-                
-
-        user_columns = [c["name"] for c in inspector.get_columns("users")]
-
-        with engine.connect() as conn:
-
-            needs_commit = False
-
-            if "spotify_username" not in user_columns:
-
-                logger.info("Adding spotify_username column to users table...")
-
-                conn.execute(text("ALTER TABLE users ADD COLUMN spotify_username VARCHAR"))
-
-                needs_commit = True
-
-            if "spotify_profile_image" not in user_columns:
-
-                logger.info("Adding spotify_profile_image column to users table...")
-
-                conn.execute(text("ALTER TABLE users ADD COLUMN spotify_profile_image VARCHAR"))
-
-                needs_commit = True
-
-            if "created_at" not in user_columns:
-
-                logger.info("Adding created_at column to users table...")
-
-                conn.execute(text("ALTER TABLE users ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
-
-                needs_commit = True
-
-            if "last_seen_at" not in user_columns:
-
-                logger.info("Adding last_seen_at column to users table...")
-
-                conn.execute(text("ALTER TABLE users ADD COLUMN last_seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
-
-                needs_commit = True
-
-            if needs_commit:
-
-                conn.commit()
-
+        with engine.begin() as conn:
+            for table in Base.metadata.sorted_tables:
+                existing = {c["name"] for c in inspector.get_columns(table.name)}
+                for column in table.columns:
+                    if column.name in existing:
+                        continue
+                    col_type = column.type.compile(dialect=engine.dialect)
+                    default = " DEFAULT CURRENT_TIMESTAMP" if col_type in ("TIMESTAMP WITHOUT TIME ZONE", "DATETIME", "TIMESTAMP") else ""
+                    logger.info(f"Adding missing column {table.name}.{column.name} ({col_type})")
+                    conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{column.name}" {col_type}{default}'))
     except Exception as e:
-
-        logger.warning(f"Could not check or alter database schema: {e}")
-
-    
-
-    # Startup initialization
-
-    pass
-
-
-
+        logger.error(f"Could not bring database schema up to date: {e}")
