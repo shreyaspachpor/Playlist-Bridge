@@ -18,9 +18,10 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
     DATABASE_URL = "sqlite:///./playlistbridge.db"
 else:
-    # Standardize heroku/railway database schemes to postgresql://
-    if DATABASE_URL.startswith("postgres://"):
-        DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+    # Standardize every Postgres scheme to postgresql:// (psycopg2, the driver in requirements.txt);
+    # a "postgresql+psycopg://" URL would need psycopg 3 and crash on boot.
+    import re
+    DATABASE_URL = re.sub(r"^postgres(?:ql)?(?:\+\w+)?://", "postgresql://", DATABASE_URL)
 
     # URL-encode the password part if it contains special characters like '@'
     if DATABASE_URL.startswith("postgresql://"):
