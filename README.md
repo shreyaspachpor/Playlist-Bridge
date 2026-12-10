@@ -132,4 +132,4 @@ More: [incident postmortem](./docs/incident_postmortem.md).
 
 ## License
 
-Code in `frontend/src/components/liquid-glass/` is from [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT). PlaylistBridge is not affiliated with Spotify or YouTube.
+Code in `frontend/src/components/liquid-glass/` is from [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT). Photos in `frontend/public/img/` are from [Unsplash](https://unsplash.com) (Unsplash License). PlaylistBridge is not affiliated with Spotify or YouTube.

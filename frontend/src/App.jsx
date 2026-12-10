@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { mockFaqs } from './mockData';
-import TransferDemo from './components/TransferDemo';
+import HeroStage from './components/HeroStage';
+import Glass from './components/ui/Glass';
 import Tabs from './components/ui/Tabs';
 import ThemeToggle from './components/ui/ThemeToggle';
 import { SpotifyLogo, YouTubeMusicLogo } from './components/ui/BrandLogos';
@@ -1088,7 +1089,7 @@ export default function App() {
         {activeRoute === 'landing' && (
           <div className="flex flex-col">
             <section className="px-5 md:px-6 pt-16 md:pt-24 pb-20 md:pb-28">
-              <div className="max-w-container-max mx-auto grid lg:grid-cols-[1fr_minmax(0,34rem)] gap-12 lg:gap-16 items-center">
+              <div className="max-w-container-max mx-auto grid lg:grid-cols-[1fr_minmax(0,38rem)] gap-12 lg:gap-14 items-center">
                 <div className="max-w-xl">
                   <h1
                     className="text-[2.5rem] leading-[1.05] md:text-6xl md:leading-[1.02] font-semibold tracking-[-0.035em] text-balance text-on-surface animate-in fade-in slide-in-from-bottom-3 duration-700 ease-out"
@@ -1136,7 +1137,7 @@ export default function App() {
 
                 <div
                 className="animate-in fade-in slide-in-from-bottom-3 duration-700 ease-out" style={{ animationDelay: '200ms', animationFillMode: 'both' }}>
-                  <TransferDemo />
+                  <HeroStage />
                 </div>
               </div>
             </section>
@@ -1175,6 +1176,27 @@ export default function App() {
                       <p className="mt-3 pr-10 text-[15px] leading-relaxed text-on-surface-variant">{faq.a}</p>
                     </details>
                   ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Closing call to action: the glass button bends the concert photo behind it. */}
+            <section className="px-5 md:px-6 pb-20 md:pb-28">
+              <div id="cta-stage" className="relative isolate overflow-hidden rounded-[2rem] max-w-container-max mx-auto bg-neutral-950">
+                <img src="/img/cta/festival-wide.webp" alt="" width="1440" height="640" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
+                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.62),rgba(0,0,0,0.3))]" />
+                <div className="relative px-6 py-20 md:py-28 text-center text-white">
+                  <h2 className="mx-auto max-w-2xl text-3xl md:text-5xl font-semibold tracking-[-0.035em] text-balance">Take your playlists wherever you listen next.</h2>
+                  <p className="mx-auto mt-4 max-w-md text-base md:text-lg text-white/75 text-pretty">Connect both accounts, pick a playlist, and watch it move song by song.</p>
+                  <button
+                    type="button"
+                    data-glass-host
+                    onClick={() => (sessionData?.spotify_connected ? navigateTo('dashboard') : (setOnboardingStep(1), setActiveRoute('onboarding')))}
+                    className="mt-9 h-14 px-8 inline-flex items-center gap-2.5 rounded-full border border-white/30 bg-white/15 text-white text-base font-semibold backdrop-blur-md"
+                  >
+                    <Glass material="clear" backdrop="#cta-stage" tint={0.08} />
+                    {sessionData?.spotify_connected ? 'Open dashboard' : (<><SpotifyLogo className="size-5 text-spotify" />Start with Spotify</>)}
+                  </button>
                 </div>
               </div>
             </section>

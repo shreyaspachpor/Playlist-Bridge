@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m, useInView, useReducedMotion } from 'motion/react';
 import { SpotifyLogo, YouTubeMusicLogo } from './ui/BrandLogos';
+import Glass from './ui/Glass';
 
 const SONGS = [
-  { title: 'Blinding Lights', artist: 'The Weeknd', time: '3:20' },
-  { title: 'Lag Ja Gale', artist: 'Lata Mangeshkar', time: '3:50' },
-  { title: 'Levitating', artist: 'Dua Lipa', time: '3:23' },
-  { title: 'Rare Remix (Live 1994)', artist: 'Unknown Artist', time: '5:12', miss: true },
-  { title: 'As It Was', artist: 'Harry Styles', time: '2:47' },
-  { title: 'Heat Waves', artist: 'Glass Animals', time: '3:58' },
+  { title: 'Blinding Lights', artist: 'The Weeknd', time: '3:20', cover: 'stage-lights' },
+  { title: 'Lag Ja Gale', artist: 'Lata Mangeshkar', time: '3:50', cover: 'vintage-mic' },
+  { title: 'Levitating', artist: 'Dua Lipa', time: '3:23', cover: 'dj-decks' },
+  { title: 'Rare Remix (Live 1994)', artist: 'Unknown Artist', time: '5:12', cover: 'small-stage', miss: true },
+  { title: 'As It Was', artist: 'Harry Styles', time: '2:47', cover: 'cassette' },
+  { title: 'Heat Waves', artist: 'Glass Animals', time: '3:58', cover: 'orange-crowd' },
 ];
 const STEP_MS = 900;
 const HOLD_MS = 2600;
@@ -44,7 +45,8 @@ function Status({ state }) {
   );
 }
 
-export default function TransferDemo() {
+// `glassBackdrop`: selector of the element the glass card bends (the photo wall behind it).
+export default function TransferDemo({ glassBackdrop, glassLive = false }) {
   const ref = useRef(null);
   const inView = useInView(ref, { margin: '-80px' });
   const reduce = useReducedMotion();
@@ -62,7 +64,10 @@ export default function TransferDemo() {
   const progress = Math.min(step, SONGS.length) / SONGS.length;
 
   return (
-    <div ref={ref} className="glass-card w-full overflow-hidden rounded-2xl text-left">
+    <div ref={ref} data-glass-host className="w-full rounded-3xl border border-white/15 bg-surface/80 text-left shadow-2xl backdrop-blur-xl">
+      {glassBackdrop && (
+        <Glass material="clear" backdrop={glassBackdrop} live={glassLive} swell={false} pull={false} tint={0.78} blur={10} />
+      )}
       <div className="flex items-center justify-between gap-3 border-b border-outline-variant px-5 py-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <SpotifyLogo className="size-5 shrink-0 text-spotify" />
@@ -79,8 +84,18 @@ export default function TransferDemo() {
         {SONGS.map((s, i) => {
           const state = i < step ? (s.miss ? 'review' : 'added') : i === step ? 'searching' : 'waiting';
           return (
-            <li key={s.title} className="grid grid-cols-[1.5rem_1fr_auto] items-center gap-3 px-5 py-3 sm:grid-cols-[1.5rem_1fr_3rem_7.5rem]">
-              <span className="font-mono text-xs text-on-surface-variant/60">{i + 1}</span>
+            <li key={s.title} className="grid grid-cols-[2.5rem_1fr_auto] items-center gap-3 px-5 py-2.5 sm:grid-cols-[2.5rem_1fr_3rem_7.5rem]">
+              {/* The cover comes into colour as the song is found. */}
+              <img
+                src={`/img/covers/${s.cover}.webp`}
+                alt=""
+                width="40"
+                height="40"
+                decoding="async"
+                className={`size-10 rounded-lg object-cover transition-[filter,opacity] duration-500 ${
+                  state === 'waiting' ? 'grayscale opacity-50' : state === 'searching' ? 'grayscale-[50%] animate-pulse' : ''
+                }`}
+              />
               <span className="min-w-0">
                 <span className="block truncate text-sm font-medium">{s.title}</span>
                 <span className="block truncate text-xs text-on-surface-variant">{s.artist}</span>

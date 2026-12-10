@@ -239,6 +239,12 @@
   line-height: 1;
 }
 
+/* Hero photo wall: each column holds its photos twice, so -50% lands on an identical frame. */
+@keyframes wall-up { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+@keyframes wall-down { from { transform: translateY(-50%); } to { transform: translateY(0); } }
+.photo-wall-up, .photo-wall-down { animation: wall-up 64s linear infinite; will-change: transform; }
+.photo-wall-down { animation-name: wall-down; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
