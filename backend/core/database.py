@@ -18,16 +18,16 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
     DATABASE_URL = "sqlite:///./playlistbridge.db"
 else:
-    # Standardize every Postgres scheme to postgresql:// (psycopg2, the driver in requirements.txt);
-    # a "postgresql+psycopg://" URL would need psycopg 3 and crash on boot.
+    # Pin every Postgres scheme to psycopg2, the driver in requirements.txt. SQLAlchemy 2.1 made
+    # psycopg 3 the default for plain postgresql://, which is not installed and crashed boot.
     import re
-    DATABASE_URL = re.sub(r"^postgres(?:ql)?(?:\+\w+)?://", "postgresql://", DATABASE_URL)
+    DATABASE_URL = re.sub(r"^postgres(?:ql)?(?:\+\w+)?://", "postgresql+psycopg2://", DATABASE_URL)
 
     # URL-encode the password part if it contains special characters like '@'
-    if DATABASE_URL.startswith("postgresql://"):
+    if DATABASE_URL.startswith("postgresql+psycopg2://"):
         from urllib.parse import quote_plus, unquote
         try:
-            prefix = "postgresql://"
+            prefix = "postgresql+psycopg2://"
             rest = DATABASE_URL[len(prefix):]
             if "@" in rest:
                 # The last '@' separates credentials from host/port/database
