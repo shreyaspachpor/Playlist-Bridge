@@ -1,48 +1,53 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
-@theme {
-  --color-primary: #53e076;
-  --color-on-primary: #003914;
-  --color-primary-container: #1db954;
-  --color-on-primary-container: #004118;
-  
-  --color-secondary: #ffb4a8;
-  --color-on-secondary: #690100;
-  --color-secondary-container: #ff5540;
-  --color-on-secondary-container: #5c0000;
-  
-  --color-tertiary: #ffb3b3;
-  --color-on-tertiary: #680114;
-  --color-tertiary-container: #ff767b;
-  --color-on-tertiary-container: #730a1b;
-  
-  --color-background: #0e150e;
-  --color-on-background: #dde5d9;
-  
-  --color-surface: #0e150e;
-  --color-surface-dim: #0e150e;
-  --color-surface-bright: #333b33;
-  --color-surface-container-lowest: #091009;
-  --color-surface-container-low: #161d16;
-  --color-surface-container: #1a211a;
-  --color-surface-container-high: #242c24;
-  --color-surface-container-highest: #2f372e;
-  
-  --color-on-surface: #dde5d9;
-  --color-on-surface-variant: #bccbb9;
-  
-  --color-outline: #869585;
-  --color-outline-variant: #3d4a3d;
-  
-  --color-error: #ffb4ab;
-  --color-on-error: #690005;
-  --color-error-container: #93000a;
-  --color-on-error-container: #ffdad6;
+/* `dark:` follows the .dark class on <html> (set before paint in index.html), not only the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
 
-  --radius-DEFAULT: 0.125rem;
-  --radius-lg: 0.25rem;
-  --radius-xl: 0.5rem;
-  --radius-full: 9999px;
+/* Every colour is a variable with a light and a dark value; components only use the semantic names. */
+@theme inline {
+  --color-primary: var(--ink);
+  --color-on-primary: var(--paper);
+  --color-primary-container: var(--ink);
+  --color-on-primary-container: var(--paper);
+
+  --color-secondary: var(--youtube);
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: var(--youtube);
+  --color-on-secondary-container: #ffffff;
+
+  --color-tertiary: var(--danger);
+  --color-on-tertiary: #ffffff;
+  --color-tertiary-container: var(--danger);
+  --color-on-tertiary-container: #ffffff;
+
+  --color-spotify: var(--spotify);
+  --color-youtube: var(--youtube);
+
+  --color-background: var(--paper);
+  --color-on-background: var(--ink);
+  --color-surface: var(--paper);
+  --color-surface-dim: var(--paper);
+  --color-surface-bright: var(--s5);
+  --color-surface-container-lowest: var(--s0);
+  --color-surface-container-low: var(--s1);
+  --color-surface-container: var(--s2);
+  --color-surface-container-high: var(--s3);
+  --color-surface-container-highest: var(--s4);
+
+  --color-on-surface: var(--ink);
+  --color-on-surface-variant: var(--muted);
+  --color-outline: var(--line-strong);
+  --color-outline-variant: var(--line);
+
+  --color-error: var(--danger);
+  --color-on-error: #ffffff;
+  --color-error-container: var(--danger-soft);
+  --color-on-error-container: var(--danger);
+
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* No monospace face is loaded: numbers use Geist with tabular figures instead. */
+  --font-mono: 'Geist', ui-sans-serif, system-ui, sans-serif;
 
   --spacing-gutter: 24px;
   --spacing-stack-lg: 32px;
@@ -53,65 +58,115 @@
   --spacing-base: 4px;
   --spacing-stack-md: 16px;
 
-  --font-sans: 'Geist', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  --paper: #ffffff;
+  --ink: #0a0a0a;
+  --muted: #666666;
+  --s0: #fafafa;
+  --s1: #f7f7f7;
+  --s2: #f2f2f2;
+  --s3: #ebebeb;
+  --s4: #e3e3e3;
+  --s5: #d4d4d4;
+  --line: #e6e6e6;
+  --line-strong: #c9c9c9;
+  --spotify: #1db954;
+  --youtube: #ff0033;
+  --danger: #e5484d;
+  --danger-soft: #fdecec;
+  --card: rgb(255 255 255 / 0.72);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(0 0 0 / 0.12);
+  color-scheme: light;
+}
+
+.dark {
+  --paper: #000000;
+  --ink: #ededed;
+  --muted: #a1a1a1;
+  --s0: #050505;
+  --s1: #0a0a0a;
+  --s2: #111111;
+  --s3: #171717;
+  --s4: #1f1f1f;
+  --s5: #2a2a2a;
+  --line: #262626;
+  --line-strong: #3d3d3d;
+  --spotify: #1ed760;
+  --youtube: #ff3355;
+  --danger: #ff6166;
+  --danger-soft: #2a1011;
+  --card: rgb(17 17 17 / 0.72);
+  --shadow: 0 0 0 1px rgb(255 255 255 / 0.02), 0 8px 24px -12px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
 }
 
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
   body {
-    background-color: #09090B;
-    color: #dde5d9;
-    font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-feature-settings: 'ss01', 'cv11';
     overflow-x: hidden;
+    transition: background-color 0.3s var(--ease-out-soft), color 0.3s var(--ease-out-soft);
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--ink) 18%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .font-mono {
+    font-variant-numeric: tabular-nums;
   }
 }
 
 @layer components {
   .glass-card {
-    background: rgba(24, 24, 27, 0.6);
-    backdrop-filter: blur(12px);
-    border: 1px solid #27272A;
+    background: var(--card);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
   }
-  
+
   .glass-panel {
-    background: rgba(14, 21, 14, 0.7);
-    backdrop-filter: blur(12px);
-    border: 1px solid #3d4a3d;
+    background: var(--card);
+    border: 1px solid var(--line);
   }
 
-  .glow-green {
-    box-shadow: 0 0 30px rgba(83, 224, 118, 0.15);
-  }
-
-  .glow-red {
-    box-shadow: 0 0 30px rgba(255, 118, 123, 0.15);
-  }
-  
+  /* Former coloured glows: kept as names so existing markup still works, now a quiet ring. */
+  .glow-green,
+  .glow-red,
   .spotify-glow {
-    box-shadow: 0 0 20px rgba(83, 224, 118, 0.1);
+    box-shadow: var(--shadow);
   }
 }
 
-/* Scrollbar customizations */
+/* Scrollbars */
 .custom-scrollbar::-webkit-scrollbar {
-  width: 4px;
+  width: 6px;
 }
 .custom-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #2f372e;
+  background: var(--line-strong);
   border-radius: 10px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #53e076;
+  background: var(--muted);
 }
-
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
 
-/* Animations */
+/* Animations (transform and opacity only, so they stay on the compositor) */
 @keyframes flow {
   0% { transform: translateX(0); opacity: 0; }
   20% { opacity: 1; }
@@ -154,7 +209,7 @@
 }
 
 .shimmer {
-  background: linear-gradient(90deg, transparent, rgba(83, 224, 118, 0.05), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--ink) 6%, transparent), transparent);
   background-size: 200% 100%;
   animation: shimmer-bg 2s infinite linear;
 }
@@ -181,4 +236,14 @@
   font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
   display: inline-block;
   vertical-align: middle;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

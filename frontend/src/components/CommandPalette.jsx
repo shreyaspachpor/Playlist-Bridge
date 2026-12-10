@@ -111,7 +111,7 @@ export default function CommandPalette({ isOpen, onClose, onNavigate, playlists,
                 }, {})
               ).map(([category, items]) => (
                 <div key={category} className="mb-4 last:mb-0">
-                  <div className="px-3 py-2 font-label-mono text-[10px] text-on-surface-variant/50 uppercase tracking-wider">{category}</div>
+                  <div className="px-3 py-2 font-label-mono text-[10px] text-on-surface-variant/50">{category}</div>
                   <div className="space-y-1 mt-1">
                     {items.map((item) => {
                       const flatIndex = results.indexOf(item);
@@ -122,7 +122,7 @@ export default function CommandPalette({ isOpen, onClose, onNavigate, playlists,
                           onClick={item.action}
                           className={`w-full flex items-center justify-between px-3 py-3 rounded-lg group transition-all text-left ${
                             isSelected 
-                              ? 'bg-primary/20 text-white border-l-2 border-primary pl-2.5' 
+                              ? 'bg-primary/20 text-on-surface border-l-2 border-primary pl-2.5' 
                               : 'hover:bg-primary/10'
                           }`}
                         >
@@ -132,14 +132,14 @@ export default function CommandPalette({ isOpen, onClose, onNavigate, playlists,
                             }`}>
                               {item.icon}
                             </span>
-                            <span className={`font-body-sm text-body-sm text-on-surface group-hover:text-white transition-colors ${
-                              isSelected ? 'text-white font-bold' : ''
+                            <span className={`font-body-sm text-body-sm text-on-surface group-hover:text-on-surface transition-colors ${
+                              isSelected ? 'text-on-surface font-bold' : ''
                             }`}>
                               {item.title}
                             </span>
                           </div>
-                          <span className={`material-symbols-outlined text-on-surface-variant group-hover:text-white transition-opacity text-sm ${
-                            isSelected ? 'opacity-100 text-white' : 'opacity-0 group-hover:opacity-100'
+                          <span className={`material-symbols-outlined text-on-surface-variant group-hover:text-on-surface transition-opacity text-sm ${
+                            isSelected ? 'opacity-100 text-on-surface' : 'opacity-0 group-hover:opacity-100'
                           }`}>
                             double_arrow
                           </span>
@@ -159,7 +159,7 @@ export default function CommandPalette({ isOpen, onClose, onNavigate, playlists,
         </div>
 
         {/* Help Footer */}
-        <div className="bg-surface-container-lowest px-6 py-3.5 flex items-center gap-6 text-[10px] text-on-surface-variant/50 border-t border-outline-variant font-mono uppercase tracking-wider">
+        <div className="bg-surface-container-lowest px-6 py-3.5 flex items-center gap-6 text-[10px] text-on-surface-variant/50 border-t border-outline-variant font-mono">
           <div className="flex items-center gap-1">
             <span className="material-symbols-outlined text-xs">keyboard_arrow_up</span>
             <span className="material-symbols-outlined text-xs">keyboard_arrow_down</span>

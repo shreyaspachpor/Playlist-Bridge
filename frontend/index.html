@@ -1,14 +1,29 @@
 <!DOCTYPE html>
-<html class="dark" lang="en">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/playlistbridge.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PlaylistBridge | Move Your Music Seamlessly</title>
-    <!-- Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=JetBrains+Mono:wght@100..800&display=swap" rel="stylesheet" />
-    <!-- Icons -->
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <script>
+      // Apply the saved or system theme before first paint so there is no flash.
+      try {
+        var t = localStorage.getItem('theme') || 'system';
+        var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+      } catch (e) {}
+    </script>
+    <meta name="description" content="Move your playlists between Spotify and YouTube Music. Review every match and fix the songs that didn't carry over." />
+    <title>PlaylistBridge — Move playlists between Spotify and YouTube Music</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap" rel="stylesheet" />
+    <!-- Icon font subset to the names the app uses (1.1 MB -> 12 KB). Add new icon names here, alphabetically. -->
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@300..400,0..1&icon_names=add,album,analytics,arrow_forward,arrow_right_alt,cancel,check_circle,close,content_copy,dashboard,double_arrow,encrypted,error,expand_more,find_in_page,history,home,keyboard_arrow_down,keyboard_arrow_up,keyboard_return,link_off,logout,menu,open_in_new,pause_circle,play_arrow,play_circle,queue_music,refresh,restart_alt,rocket_launch,search,sentiment_dissatisfied,settings,swap_horiz,sync,sync_alt,thumb_up,visibility,warning,web&display=block" />
+    <!-- Imported into a low-priority cascade layer so Tailwind size classes (text-sm, text-lg...) can resize icons. -->
+    <style>@import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@300..400,0..1&icon_names=add,album,analytics,arrow_forward,arrow_right_alt,cancel,check_circle,close,content_copy,dashboard,double_arrow,encrypted,error,expand_more,find_in_page,history,home,keyboard_arrow_down,keyboard_arrow_up,keyboard_return,link_off,logout,menu,open_in_new,pause_circle,play_arrow,play_circle,queue_music,refresh,restart_alt,rocket_launch,search,sentiment_dissatisfied,settings,swap_horiz,sync,sync_alt,thumb_up,visibility,warning,web&display=block") layer(icons);</style>
   </head>
   <body class="bg-background text-on-background antialiased">
     <div id="root"></div>

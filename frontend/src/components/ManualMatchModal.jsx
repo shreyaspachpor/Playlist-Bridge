@@ -67,7 +67,7 @@ export default function ManualMatchModal({ isOpen, onClose, track, onResolve, pl
         {/* Modal Header */}
         <div className="flex justify-between items-center px-6 py-5 border-b border-outline-variant">
           <div>
-            <span className="font-label-mono text-label-mono text-primary uppercase tracking-widest">Manual Match Engine</span>
+            <span className="font-label-mono text-label-mono text-primary">Manual Match Engine</span>
             <h2 className="font-headline-md text-headline-md text-on-surface mt-1">Resolve Match Gaps</h2>
           </div>
           <button 
@@ -85,11 +85,11 @@ export default function ManualMatchModal({ isOpen, onClose, track, onResolve, pl
           <div className="bg-error-container/10 border border-error/30 rounded-xl p-4 flex items-start gap-4">
             <span className="material-symbols-outlined text-error text-4xl p-2 bg-error-container/20 rounded-lg">warning</span>
             <div className="flex-grow">
-              <span className="font-label-mono text-[10px] text-error uppercase">Original Song (Unresolved)</span>
+              <span className="font-label-mono text-[10px] text-error">Original Song (Unresolved)</span>
               <h3 className="font-body-sm text-body-sm font-bold text-on-surface">{track.title}</h3>
               <p className="text-xs text-on-surface-variant italic mt-0.5">{track.artist} — {track.album}</p>
               <div className="flex items-center gap-2 mt-2">
-                <span className="text-[10px] bg-error/25 text-error px-2 py-0.5 rounded font-label-mono uppercase">Reason: {track.reason}</span>
+                <span className="text-[10px] bg-error/25 text-error px-2 py-0.5 rounded font-label-mono">Reason: {track.reason}</span>
                 <span className="text-[10px] text-on-surface-variant/60 font-mono">Duration: {track.duration}</span>
               </div>
             </div>
@@ -97,7 +97,7 @@ export default function ManualMatchModal({ isOpen, onClose, track, onResolve, pl
 
           {/* Search bar simulation */}
           <div className="space-y-2">
-            <label className="block font-label-mono text-label-mono text-on-surface-variant uppercase">Search Destination Repository ({platform})</label>
+            <label className="block font-label-mono text-label-mono text-on-surface-variant">Search Destination Repository ({platform})</label>
             <div className="relative">
               <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">search</span>
               <input 
@@ -113,7 +113,7 @@ export default function ManualMatchModal({ isOpen, onClose, track, onResolve, pl
           {/* Matches List */}
           <div className="space-y-3">
             <div className="flex justify-between items-center">
-              <span className="font-label-mono text-label-mono text-on-surface-variant uppercase">Matches Found ({filteredAlts.length})</span>
+              <span className="font-label-mono text-label-mono text-on-surface-variant">Matches Found ({filteredAlts.length})</span>
               <span className="text-[10px] text-on-surface-variant/40 font-mono">Sorted by confidence</span>
             </div>
             

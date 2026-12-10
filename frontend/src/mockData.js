@@ -170,20 +170,24 @@ export const mockHistory = [
 
 export const mockFaqs = [
   {
-    q: "Does it support two-way transfers?",
-    a: "Yes, absolutely! You can transfer playlists in both directions: Spotify to YouTube Music, or YouTube Music to Spotify, retaining total metadata fidelity."
+    q: "Does it work in both directions?",
+    a: "Yes. Move a playlist from Spotify to YouTube Music, or from YouTube Music to Spotify. Switch direction from the dashboard at any time."
   },
   {
-    q: "Is there a limit to playlist size?",
-    a: "Our standard tier supports up to 5,000 tracks per playlist. For larger curation libraries, our Pro tier has no track limits."
+    q: "How big can a playlist be?",
+    a: "Up to 1,000 songs per transfer. For bigger playlists, split them and run a transfer for each part."
   },
   {
-    q: "What happens if a song isn't on the target platform?",
-    a: "We provide a \"Requires Attention\" panel in the transfer report with options to search alternatives. You can manually inspect and map matching alternatives instantly without restarting the transfer."
+    q: "What happens to songs that aren't on the other service?",
+    a: "They're listed in the transfer report as needing review. Search the other service from the report, pick the right version, and it's added to the new playlist."
   },
   {
-    q: "How does the Smart Match Engine find songs?",
-    a: "Instead of a simple title query, we check audio signatures, album context, durations, and clean metadata (stripping video/audio noise) to map equivalent songs across platforms with high confidence."
+    q: "How are songs matched?",
+    a: "Each song is searched by title and artist, then candidates are scored on how closely the title, artist and length agree. Close matches are added automatically; the rest wait for your review."
+  },
+  {
+    q: "Do you see my password?",
+    a: "No. You sign in on Spotify's and Google's own pages, and PlaylistBridge only receives permission to read and create playlists. Disconnect any time from the dashboard."
   }
 ];
 
