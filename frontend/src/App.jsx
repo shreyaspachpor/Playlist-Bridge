@@ -2,7 +2,12 @@ import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { mockFaqs } from './mockData';
-import HeroStage from './components/HeroStage';
+import PhotoStage from './components/ui/PhotoStage';
+import GlassPanel from './components/ui/GlassPanel';
+import TransferDemo from './components/TransferDemo';
+import GenreBand from './components/GenreBand';
+import { ConnectVisual, PickVisual, ReviewVisual } from './components/StepVisuals';
+import CountUp from './components/ui/CountUp';
 import Glass from './components/ui/Glass';
 import Tabs from './components/ui/Tabs';
 import ThemeToggle from './components/ui/ThemeToggle';
@@ -1137,24 +1142,31 @@ export default function App() {
 
                 <div
                 className="animate-in fade-in slide-in-from-bottom-3 duration-700 ease-out" style={{ animationDelay: '200ms', animationFillMode: 'both' }}>
-                  <HeroStage />
+                  <PhotoStage id="hero-stage" className="px-4 py-10 sm:px-8 sm:py-14">
+                    {(moving) => <TransferDemo glassBackdrop="#hero-stage" glassLive={moving} />}
+                  </PhotoStage>
                 </div>
               </div>
             </section>
 
-            {/* How it works: a real three-step sequence */}
+            <GenreBand />
+
+            {/* How it works: a real three-step sequence, each step acted out by a small illustration */}
             <section id="how" className="scroll-mt-20 px-5 md:px-6 py-20 md:py-28 border-t border-outline-variant">
               <div className="max-w-container-max mx-auto">
                 <h2 className="text-3xl md:text-4xl font-semibold tracking-[-0.03em] max-w-lg text-balance">Three steps, and you stay in control of the last one.</h2>
-                <ol className="mt-14 grid md:grid-cols-3 gap-x-10 gap-y-12">
+                <ol className="mt-14 grid md:grid-cols-3 gap-x-6 gap-y-12">
                   {[
-                    { title: 'Connect both accounts', body: "Sign in on Spotify's and Google's own pages. PlaylistBridge never sees your passwords, only permission to read and create playlists." },
-                    { title: 'Pick a playlist', body: 'Choose a direction and a playlist. A new playlist is created on the other service and filled song by song while you watch.' },
-                    { title: 'Review the few misses', body: "Remixes, live cuts and regional releases don't always line up. Those land in your report with suggested alternatives to pick from." },
-                  ].map((step, i) => (
-                    <li key={step.title} className="border-t border-on-surface pt-5">
-                      <span className="font-mono text-sm text-on-surface-variant">{i + 1}</span>
-                      <h3 className="mt-3 text-lg font-semibold">{step.title}</h3>
+                    { Visual: ConnectVisual, title: 'Connect both accounts', body: "Sign in on Spotify's and Google's own pages. PlaylistBridge never sees your passwords, only permission to read and create playlists." },
+                    { Visual: PickVisual, title: 'Pick a playlist', body: 'Choose a direction and a playlist. A new playlist is created on the other service and filled song by song while you watch.' },
+                    { Visual: ReviewVisual, title: 'Review the few misses', body: "Remixes, live cuts and regional releases don't always line up. Those land in your report with suggested alternatives to pick from." },
+                  ].map(({ Visual, ...step }, i) => (
+                    <li key={step.title}>
+                      <div className="grid h-56 place-items-center overflow-hidden rounded-3xl border border-outline-variant bg-surface-container-low">
+                        <Visual />
+                      </div>
+                      <span className="mt-6 block font-mono text-sm text-on-surface-variant">{i + 1}</span>
+                      <h3 className="mt-2 text-lg font-semibold">{step.title}</h3>
                       <p className="mt-2 text-[15px] leading-relaxed text-on-surface-variant">{step.body}</p>
                     </li>
                   ))}
@@ -1205,102 +1217,104 @@ export default function App() {
 
         {/* 2. ONBOARDING WIZARD VIEW */}
         {activeRoute === 'onboarding' && (
-          <main className="flex-grow flex flex-col items-center justify-center px-6 md:px-8 py-12 max-w-container-max mx-auto">
-            <div className="max-w-3xl w-full">
-              <div className="w-full mb-10">
-                <div className="flex justify-between mb-3 font-mono text-[10px]">
-                  <span className="text-primary font-bold">
-                    Step {onboardingStep}: {['Source Account', 'Target Destination', 'Choose Content', 'Initialize Bridge'][onboardingStep - 1]}
-                  </span>
-                  <span className="text-on-surface-variant/50">{onboardingStep} of 4</span>
-                </div>
-                <div className="h-1 w-full bg-surface-container-high rounded-full overflow-hidden">
-                  <div className="h-full bg-primary transition-all duration-500" style={{ width: `${onboardingStep * 25}%` }}></div>
-                </div>
-              </div>
-
-              <div className="glass-card rounded-2xl p-8 md:p-12 min-h-[460px] flex flex-col justify-center border-outline-variant/60">
-                {onboardingStep === 1 && (
-                  <div className="flex flex-col items-center text-center animate-in fade-in slide-in-from-bottom-4 duration-300">
-                    <div className="mb-6 p-5 bg-spotify/10 rounded-full border border-spotify/20 glow-green">
-                      <svg viewBox="0 0 24 24" className="w-16 h-16 text-spotify" fill="currentColor">
-                        <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.511 17.306c-.221.362-.689.479-1.051.258-2.884-1.762-6.516-2.161-10.793-1.183-.414.095-.828-.163-.923-.578-.095-.414.163-.828.578-.923 4.69-1.071 8.687-.621 11.931 1.375.362.221.479.689.258 1.051zm1.471-3.255c-.278.452-.868.599-1.32.321-3.3-2.029-8.331-2.617-12.233-1.433-.51.155-1.042-.134-1.197-.644-.155-.51.134-1.042.644-1.197 4.453-1.352 10.003-.687 13.784 1.636.452.278.599.868.322 1.32zm.116-3.414C15.19 8.243 8.704 8.028 4.931 9.174c-.604.183-1.24-.162-1.423-.766-.183-.604.162-1.24.766-1.423 4.317-1.31 11.488-1.06 16.079 1.666.544.323.723 1.026.4 1.57-.323.544-1.026.723-1.57.4z"/>
-                      </svg>
+          <main className="flex-grow px-5 md:px-6 py-10 md:py-14">
+            <div className="max-w-5xl mx-auto">
+              <ol className="grid grid-cols-4 gap-2 mb-8 max-w-2xl mx-auto" aria-label="Setup progress">
+                {['Connect Spotify', 'Connect YouTube Music', 'Choose playlists', 'Start'].map((label, i) => (
+                  <li key={label} aria-current={i + 1 === onboardingStep ? 'step' : undefined}>
+                    <div className="h-1 rounded-full bg-surface-container-high overflow-hidden">
+                      <div className={`h-full bg-on-surface transition-[width] duration-500 ease-out ${i + 1 <= onboardingStep ? 'w-full' : 'w-0'}`} />
                     </div>
-                    <h2 className="font-sans text-2xl md:text-3xl font-bold text-on-surface mb-3">Connect Spotify</h2>
-                    <p className="font-sans text-sm text-on-surface-variant max-w-md mb-8">
-                      Authorize access to your Spotify account. PlaylistBridge will fetch your public and private playlist configurations.
+                    <span className={`mt-2 hidden sm:block text-xs ${i + 1 === onboardingStep ? 'text-on-surface font-medium' : 'text-on-surface-variant'}`}>{label}</span>
+                  </li>
+                ))}
+              </ol>
+
+              <PhotoStage id="onboarding-stage" className="px-4 py-10 sm:px-10 sm:py-16">
+                {(moving) => (
+              <GlassPanel backdrop="#onboarding-stage" live={moving} className="mx-auto max-w-xl p-7 md:p-10 min-h-[440px] flex flex-col justify-center">
+                {onboardingStep === 1 && (
+                  <div key="s1" className="flex flex-col items-center text-center animate-in fade-in slide-in-from-bottom-4 duration-500">
+                    <span className="relative mb-7 grid size-20 place-items-center rounded-full bg-spotify text-black">
+                      <span className="absolute inset-0 rounded-full bg-spotify/40 animate-ping [animation-duration:2.4s]" />
+                      <SpotifyLogo className="relative size-11" />
+                    </span>
+                    <h2 className="text-2xl md:text-3xl font-semibold tracking-[-0.02em]">Connect Spotify</h2>
+                    <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-on-surface-variant">
+                      PlaylistBridge reads your playlists so you can choose which ones to move.
                     </p>
-                    <button 
+                    <button
+                      type="button"
                       disabled={authLoading}
                       onClick={() => connectPlatform('spotify')}
-                      className="group flex items-center gap-3 bg-spotify text-white px-8 py-3.5 rounded-xl font-bold hover:brightness-110 transition-all active:scale-95"
+                      className="mt-8 h-12 min-w-56 px-7 inline-flex items-center justify-center gap-2.5 rounded-full bg-spotify text-black font-semibold hover:brightness-105 active:scale-[0.97] transition disabled:opacity-70"
                     >
                       {authLoading ? (
-                        <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                        <span className="size-5 border-2 border-black/70 border-t-transparent rounded-full animate-spin" aria-label="Connecting" />
                       ) : (
                         <>
-                          <span>Connect Spotify API</span>
-                          <span className="material-symbols-outlined group-hover:translate-x-1 transition-transform">arrow_forward</span>
+                          <SpotifyLogo className="size-5" />
+                          Connect Spotify
                         </>
                       )}
                     </button>
-                    <p className="mt-6 font-mono text-[9px] text-on-surface-variant/40">Secure OAuth2 popup handshake.</p>
+                    <p className="mt-5 text-xs text-on-surface-variant">Opens Spotify's own sign-in. PlaylistBridge never sees your password.</p>
                   </div>
                 )}
 
                 {onboardingStep === 2 && (
-                  <div className="flex flex-col items-center text-center animate-in fade-in slide-in-from-bottom-4 duration-300 w-full">
-                    <div className="mb-6 p-5 bg-youtube/10 rounded-full border border-youtube/20 glow-red">
-                      <svg viewBox="0 0 24 24" className="w-16 h-16 text-youtube" fill="currentColor">
-                        <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-                      </svg>
-                    </div>
-                    
+                  <div key="s2" className="flex flex-col items-center text-center animate-in fade-in slide-in-from-bottom-4 duration-500 w-full">
+                    <span className="relative mb-7 grid size-20 place-items-center rounded-full bg-youtube text-white">
+                      {!ytDeviceCodeInfo && <span className="absolute inset-0 rounded-full bg-youtube/40 animate-ping [animation-duration:2.4s]" />}
+                      <YouTubeMusicLogo className="relative size-11" />
+                    </span>
+
                     {!ytDeviceCodeInfo ? (
                       <>
-                        <h2 className="font-sans text-2xl md:text-3xl font-bold text-on-surface mb-3">Connect YouTube Music</h2>
-                        <p className="font-sans text-sm text-on-surface-variant max-w-md mb-8">
-                          Authorize access to your YouTube Music repository to sync matched music tracks.
+                        <h2 className="text-2xl md:text-3xl font-semibold tracking-[-0.02em]">Connect YouTube Music</h2>
+                        <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-on-surface-variant">
+                          New playlists are created in your YouTube Music library, and filled song by song.
                         </p>
-                        <div className="flex gap-4">
-                          <button onClick={() => setOnboardingStep(1)} className="px-6 py-3.5 border border-outline-variant text-on-surface font-semibold rounded-xl hover:bg-surface-container-high transition-colors">
+                        <div className="mt-8 flex flex-col-reverse sm:flex-row gap-3">
+                          <button type="button" onClick={() => setOnboardingStep(1)} className="h-12 px-6 rounded-full border border-outline-variant font-semibold hover:bg-surface-container-high transition-colors">
                             Back
                           </button>
-                          <button 
+                          <button
+                            type="button"
                             disabled={authLoading}
                             onClick={() => connectPlatform('youtubeMusic')}
-                            className="group flex items-center gap-3 bg-youtube text-white px-8 py-3.5 rounded-xl font-bold hover:brightness-110 transition-all active:scale-95"
+                            className="h-12 min-w-56 px-7 inline-flex items-center justify-center gap-2.5 rounded-full bg-youtube text-white font-semibold hover:brightness-110 active:scale-[0.97] transition disabled:opacity-70"
                           >
                             {authLoading ? (
-                              <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                              <span className="size-5 border-2 border-white border-t-transparent rounded-full animate-spin" aria-label="Connecting" />
                             ) : (
                               <>
-                                <span>Connect YouTube Music</span>
-                                <span className="material-symbols-outlined group-hover:translate-x-1 transition-transform">arrow_forward</span>
+                                <YouTubeMusicLogo className="size-5" />
+                                Connect YouTube Music
                               </>
                             )}
                           </button>
                         </div>
                       </>
                     ) : (
-                      <div className="w-full max-w-md bg-surface-container-highest/40 border border-outline-variant/60 rounded-2xl p-6 text-left animate-in fade-in duration-300">
+                      <div className="w-full max-w-sm text-left animate-in fade-in duration-300">
                         {ytDeviceCodeInfo.sandbox ? (
                           <>
-                            <h3 className="font-sans text-lg font-bold text-on-surface mb-2">Sandbox mode</h3>
-                            <p className="font-sans text-xs text-on-surface-variant mb-6">
-                              No client credentials found in your environment. Authorize a mock YouTube account to run locally.
+                            <h3 className="text-lg font-semibold">Sandbox mode</h3>
+                            <p className="mt-1 text-sm text-on-surface-variant">
+                              No Google credentials are configured, so a test YouTube account is used instead.
                             </p>
-                            <div className="flex flex-col gap-3">
-                              <a 
-                                href={ytDeviceCodeInfo.verification_url} 
-                                target="_blank" 
+                            <div className="mt-6 flex flex-col gap-3">
+                              <a
+                                href={ytDeviceCodeInfo.verification_url}
+                                target="_blank"
                                 rel="noreferrer"
-                                className="w-full py-3 bg-primary text-on-primary text-center rounded-xl font-bold text-xs hover:opacity-90 transition-opacity"
+                                className="h-12 inline-flex items-center justify-center rounded-full bg-primary text-on-primary font-semibold hover:opacity-90 transition-opacity"
                               >
-                                Authorize Sandbox Mock Account
+                                Use a test account
                               </a>
-                              <button 
+                              <button
+                                type="button"
                                 onClick={() => {
                                   if (ytPollRef.current) {
                                     clearInterval(ytPollRef.current);
@@ -1308,7 +1322,7 @@ export default function App() {
                                   }
                                   setYtDeviceCodeInfo(null);
                                 }}
-                                className="w-full py-3 border border-outline-variant text-on-surface text-center rounded-xl font-semibold text-xs hover:bg-surface-container-high transition-colors"
+                                className="h-12 rounded-full border border-outline-variant font-semibold hover:bg-surface-container-high transition-colors"
                               >
                                 Cancel
                               </button>
@@ -1316,42 +1330,42 @@ export default function App() {
                           </>
                         ) : (
                           <>
-                            <h3 className="font-sans text-lg font-bold text-on-surface mb-2">Confirm on another device</h3>
-                            <p className="font-sans text-xs text-on-surface-variant mb-4">
-                              To sync playlists, authorize PlaylistBridge on Google. Visit the URL below and enter this activation code:
+                            <h3 className="text-lg font-semibold">Confirm on Google</h3>
+                            <p className="mt-1 text-sm text-on-surface-variant">
+                              Open Google's page and enter this code to let PlaylistBridge create playlists for you.
                             </p>
-                            
-                            <div className="flex flex-col items-center justify-center bg-surface-container-low border border-outline-variant/30 rounded-xl p-4 mb-6">
-                              <span className="font-mono text-2xl font-black text-primary">{ytDeviceCodeInfo.user_code}</span>
-                              <span className="font-mono text-[9px] text-on-surface-variant/40 mt-1">Activation code</span>
+
+                            <div className="mt-5 flex flex-col items-center rounded-2xl border border-outline-variant bg-surface-container-low p-4">
+                              <span className="font-mono text-3xl font-semibold tracking-[0.2em]">{ytDeviceCodeInfo.user_code}</span>
                               <button
+                                type="button"
                                 onClick={() => {
                                   navigator.clipboard.writeText(ytDeviceCodeInfo.user_code);
-                                  triggerNotification("Activation code copied to clipboard!");
+                                  triggerNotification('Code copied');
                                 }}
-                                className="mt-2 text-[10px] font-sans font-semibold text-primary/80 hover:text-primary transition-colors flex items-center gap-1"
-                                title="Copy code to clipboard"
+                                className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-on-surface-variant hover:text-on-surface transition-colors"
                               >
-                                <span className="material-symbols-outlined text-[12px]">content_copy</span>
-                                <span>Copy code</span>
+                                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">content_copy</span>
+                                Copy code
                               </button>
                             </div>
 
-                            <div className="flex flex-col gap-3">
-                              <a 
-                                href={ytDeviceCodeInfo.verification_url} 
-                                target="_blank" 
+                            <div className="mt-5 flex flex-col gap-3">
+                              <a
+                                href={ytDeviceCodeInfo.verification_url}
+                                target="_blank"
                                 rel="noreferrer"
-                                className="w-full py-3 bg-youtube text-white text-center rounded-xl font-bold text-xs hover:brightness-115 transition-all flex items-center justify-center gap-1.5"
+                                className="h-12 inline-flex items-center justify-center gap-1.5 rounded-full bg-youtube text-white font-semibold hover:brightness-110 transition"
                               >
-                                <span>Go to Google Verification Page</span>
-                                <span className="material-symbols-outlined text-sm">open_in_new</span>
+                                Open Google
+                                <span className="material-symbols-outlined text-base" aria-hidden="true">open_in_new</span>
                               </a>
-                              <div className="flex items-center justify-center gap-2 text-on-surface-variant/75 text-[10px] font-mono py-1.5">
-                                <span className="w-3.5 h-3.5 border border-primary border-t-transparent rounded-full animate-spin"></span>
-                                <span>Waiting for Google authentication code confirmation...</span>
-                              </div>
-                              <button 
+                              <p className="flex items-center justify-center gap-2 py-1 text-xs text-on-surface-variant" role="status">
+                                <span className="size-3.5 border-2 border-on-surface-variant border-t-transparent rounded-full animate-spin" />
+                                Waiting for you to confirm on Google…
+                              </p>
+                              <button
+                                type="button"
                                 onClick={() => {
                                   if (ytPollRef.current) {
                                     clearInterval(ytPollRef.current);
@@ -1359,9 +1373,9 @@ export default function App() {
                                   }
                                   setYtDeviceCodeInfo(null);
                                 }}
-                                className="w-full py-3 border border-outline-variant text-on-surface text-center rounded-xl font-semibold text-xs hover:bg-surface-container-high transition-colors"
+                                className="h-12 rounded-full border border-outline-variant font-semibold hover:bg-surface-container-high transition-colors"
                               >
-                                Cancel Flow
+                                Cancel
                               </button>
                             </div>
                           </>
@@ -1372,99 +1386,86 @@ export default function App() {
                 )}
 
                 {onboardingStep === 3 && (
-                  <div className="flex flex-col h-full animate-in fade-in duration-300">
-                    <div className="text-center mb-6">
-                      <h2 className="font-sans text-xl md:text-2xl font-bold text-on-surface">Select Content to Bridge</h2>
-                      <p className="font-sans text-xs text-on-surface-variant mt-1">Choose the Spotify playlists you wish to migrate.</p>
+                  <div key="s3" className="flex flex-col animate-in fade-in slide-in-from-bottom-4 duration-500">
+                    <div className="text-center">
+                      <h2 className="text-2xl md:text-3xl font-semibold tracking-[-0.02em]">Choose playlists to move</h2>
+                      <p className="mt-2 text-[15px] text-on-surface-variant">Pick one or more of your Spotify playlists.</p>
                     </div>
 
-                    <div className="grid grid-cols-2 md:grid-cols-3 gap-4 max-h-[260px] overflow-y-auto pr-2 custom-scrollbar my-4">
-                      {playlistsList.map((pl) => {
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[300px] overflow-y-auto p-1 my-6 custom-scrollbar">
+                      {playlistsList.map((pl, i) => {
                         const isSelected = onboardingSelectedIds.includes(pl.id);
                         return (
-                          <div 
+                          <button
+                            type="button"
                             key={pl.id}
+                            aria-pressed={isSelected}
                             onClick={() => {
-                              setOnboardingSelectedIds(prev => 
+                              setOnboardingSelectedIds(prev =>
                                 isSelected ? prev.filter(id => id !== pl.id) : [...prev, pl.id]
                               );
                             }}
-                            className={`group cursor-pointer rounded-xl overflow-hidden border p-3 bg-surface-container-low transition-all duration-200 ${
-                              isSelected 
-                                ? 'border-primary/50 bg-primary/5 glow-green' 
-                                : 'border-outline-variant/60 hover:border-on-surface-variant/40'
+                            className={`group text-left rounded-2xl p-2 transition-all duration-200 animate-in fade-in slide-in-from-bottom-2 ${
+                              isSelected ? 'bg-spotify/15 ring-2 ring-spotify' : 'hover:bg-surface-container-high'
                             }`}
+                            style={{ animationDelay: `${i * 40}ms`, animationFillMode: 'both' }}
                           >
-                            <div className="aspect-square relative rounded-lg overflow-hidden mb-2">
-                              <Artwork src={pl.artwork} alt={pl.name} className="w-full h-full" />
-                              <div className={`absolute inset-0 bg-primary/20 flex items-center justify-center transition-opacity ${
-                                isSelected ? 'opacity-100' : 'opacity-0'
-                              }`}>
-                                <span className="material-symbols-outlined text-on-surface text-3xl" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
-                              </div>
+                            <div className="aspect-square relative rounded-xl overflow-hidden">
+                              <Artwork src={pl.artwork} alt="" className="w-full h-full transition-transform duration-500 group-hover:scale-105" />
+                              <span className={`absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-spotify text-black transition-all duration-200 ${isSelected ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`}>
+                                <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
+                              </span>
                             </div>
-                            <h4 className="font-sans text-xs font-bold text-on-surface truncate">{pl.name}</h4>
-                            <p className="font-mono text-[9px] text-on-surface-variant/70 mt-0.5">{pl.tracksCount} tracks</p>
-                          </div>
+                            <span className="mt-2 block truncate text-sm font-medium">{pl.name}</span>
+                            <span className="block text-xs text-on-surface-variant">{pl.tracksCount} songs</span>
+                          </button>
                         );
                       })}
                     </div>
 
-                    <div className="mt-auto flex justify-between pt-4 border-t border-outline-variant/40">
-                      <button onClick={() => setOnboardingStep(2)} className="px-6 py-3 border border-outline-variant text-on-surface font-semibold rounded-xl text-xs">
+                    <div className="flex justify-between gap-3">
+                      <button type="button" onClick={() => setOnboardingStep(2)} className="h-12 px-6 rounded-full border border-outline-variant font-semibold hover:bg-surface-container-high transition-colors">
                         Back
                       </button>
-                      <button 
+                      <button
+                        type="button"
                         disabled={onboardingSelectedIds.length === 0}
                         onClick={() => setOnboardingStep(4)}
-                        className={`px-8 py-3 rounded-xl font-bold text-xs flex items-center gap-2 ${
-                          onboardingSelectedIds.length > 0 ? 'bg-primary text-on-primary hover:opacity-90' : 'bg-surface-container-high text-on-surface-variant/30 cursor-not-allowed'
-                        }`}
+                        className="h-12 px-7 rounded-full bg-primary text-on-primary font-semibold hover:opacity-90 transition disabled:opacity-40 disabled:cursor-not-allowed"
                       >
-                        <span>Continue ({onboardingSelectedIds.length} Selected)</span>
-                        <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                        {onboardingSelectedIds.length > 1 ? `Continue with ${onboardingSelectedIds.length} playlists` : 'Continue'}
                       </button>
                     </div>
                   </div>
                 )}
 
-                {onboardingStep === 4 && (
-                  <div className="flex flex-col items-center text-center animate-in fade-in slide-in-from-bottom-4 duration-300">
-                    <div className="relative w-40 h-40 mb-6">
-                      <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                        <circle className="text-surface-container-high" cx="50" cy="50" fill="none" r="44" stroke="currentColor" strokeWidth="2.5"></circle>
-                        <circle className="text-primary" cx="50" cy="50" fill="none" r="44" stroke="currentColor" strokeWidth="2.5" strokeDasharray="276" strokeDashoffset="0"></circle>
-                      </svg>
-                      <div className="absolute inset-0 flex flex-col items-center justify-center">
-                        <span className="material-symbols-outlined text-4xl text-primary animate-bounce">rocket_launch</span>
-                        <span className="font-mono text-[9px] text-on-surface-variant mt-1">Verified</span>
+                {onboardingStep === 4 && (() => {
+                  const firstPlaylist = playlistsList.find(p => p.id === onboardingSelectedIds[0]) || playlistsList[0];
+                  return (
+                    <div key="s4" className="flex flex-col items-center text-center animate-in fade-in slide-in-from-bottom-4 duration-500">
+                      <div className="mb-8"><ConnectVisual /></div>
+                      <h2 className="text-2xl md:text-3xl font-semibold tracking-[-0.02em]">Both accounts connected</h2>
+                      <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-on-surface-variant">
+                        {firstPlaylist ? <>Ready to move <span className="text-on-surface font-medium">{firstPlaylist.name}</span>. You'll see each song arrive on YouTube Music.</> : 'Ready when you are.'}
+                      </p>
+                      <div className="mt-8 flex flex-col-reverse sm:flex-row gap-3">
+                        <button type="button" onClick={() => setOnboardingStep(3)} className="h-12 px-6 rounded-full border border-outline-variant font-semibold hover:bg-surface-container-high transition-colors">
+                          Back
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startTransfer(firstPlaylist)}
+                          className="h-12 px-8 rounded-full bg-primary text-on-primary font-semibold hover:opacity-90 active:scale-[0.97] transition"
+                        >
+                          Start transfer
+                        </button>
                       </div>
                     </div>
-
-                    <h2 className="font-sans text-2xl md:text-3xl font-bold text-on-surface mb-2">Both accounts connected</h2>
-                    <p className="font-sans text-sm text-on-surface-variant max-w-md mb-8">
-                      Metadata configurations match correctly. Ready to initialize sync engine.
-                    </p>
-
-                    <div className="flex gap-4">
-                      <button onClick={() => setOnboardingStep(3)} className="px-6 py-3 border border-outline-variant text-on-surface font-semibold rounded-xl text-xs">
-                        Back
-                      </button>
-                      <button 
-                        onClick={() => {
-                          const plId = onboardingSelectedIds[0];
-                          const playlist = playlistsList.find(p => p.id === plId) || playlistsList[0];
-                          startTransfer(playlist);
-                        }}
-                        className="px-10 py-3 bg-primary text-on-primary font-bold rounded-xl hover: text-xs flex items-center gap-2"
-                      >
-                        <span>Go to dashboard</span>
-                        <span className="material-symbols-outlined text-sm">double_arrow</span>
-                      </button>
-                    </div>
-                  </div>
+                  );
+                })()}
+              </GlassPanel>
                 )}
-              </div>
+              </PhotoStage>
             </div>
           </main>
         )}
@@ -1530,19 +1531,19 @@ export default function App() {
                   <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div className="glass-card p-5 rounded-2xl">
                       <span className="text-sm text-on-surface-variant">Playlists moved</span>
-                      <h3 className="font-mono text-3xl font-semibold tracking-tight text-on-surface mt-2">{totalPlaylistsTransferred}</h3>
+                      <p className="font-mono text-3xl font-semibold tracking-tight text-on-surface mt-2"><CountUp value={Number(totalPlaylistsTransferred) || 0} suffix="" /></p>
                     </div>
                     <div className="glass-card p-5 rounded-2xl">
                       <span className="text-sm text-on-surface-variant">Songs added</span>
-                      <h3 className="font-mono text-3xl font-semibold tracking-tight text-on-surface mt-2">{totalSongsMigrated}</h3>
+                      <p className="font-mono text-3xl font-semibold tracking-tight text-on-surface mt-2"><CountUp value={Number(totalSongsMigrated) || 0} suffix="" /></p>
                     </div>
                     <div className="glass-card p-5 rounded-2xl">
                       <span className="text-sm text-on-surface-variant">Match rate</span>
-                      <h3 className="font-mono text-3xl font-semibold tracking-tight text-on-surface mt-2">{averageSuccessRate}%</h3>
+                      <p className="font-mono text-3xl font-semibold tracking-tight text-on-surface mt-2"><CountUp value={Number(averageSuccessRate) || 0} suffix="%" /></p>
                     </div>
                     <div className="glass-card p-5 rounded-2xl">
                       <span className="text-sm text-on-surface-variant">Time saved</span>
-                      <h3 className="font-mono text-3xl font-semibold tracking-tight text-on-surface mt-2">{totalHoursSaved}h</h3>
+                      <p className="font-mono text-3xl font-semibold tracking-tight text-on-surface mt-2"><CountUp value={Number(totalHoursSaved) || 0} suffix="h" /></p>
                     </div>
                   </section>
 
@@ -1617,23 +1618,25 @@ export default function App() {
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-6">
-                        {filteredPlaylists.map((pl) => (
-                          <div 
+                        {filteredPlaylists.map((pl, i) => (
+                          <button
+                            type="button"
                             key={pl.id}
                             onClick={() => setFocusedPlaylist(pl)}
-                            className="group cursor-pointer"
+                            className="group text-left rounded-2xl animate-in fade-in slide-in-from-bottom-3 duration-500"
+                            style={{ animationDelay: `${Math.min(i, 12) * 45}ms`, animationFillMode: 'both' }}
                           >
-                            <div className="aspect-square relative rounded-xl overflow-hidden glass-card mb-2 transition-transform duration-300 group-hover:scale-[1.02] border-none group-hover:spotify-glow">
-                              <Artwork src={pl.artwork} alt={pl.name} className="w-full h-full  grayscale-[0.2] group-hover:grayscale-0 transition-all duration-500" />
-                              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4">
-                                <button className="bg-primary text-on-primary rounded-full p-2.5 shadow-lg transform translate-y-4 group-hover:translate-y-0 transition-transform">
-                                  <span className="material-symbols-outlined block text-base" style={{ fontVariationSettings: "'FILL' 1" }}>sync</span>
-                                </button>
+                            <div className="aspect-square relative rounded-2xl overflow-hidden mb-3 shadow-sm transition-[translate,box-shadow] duration-300 ease-out group-hover:-translate-y-1 group-hover:shadow-xl">
+                              <Artwork src={pl.artwork} alt="" className="w-full h-full transition-transform duration-700 ease-out group-hover:scale-105" />
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/0 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-end p-3">
+                                <span className="grid size-10 place-items-center rounded-full bg-spotify text-black shadow-lg translate-y-3 group-hover:translate-y-0 transition-transform duration-300" aria-hidden="true">
+                                  <span className="material-symbols-outlined text-xl" style={{ fontVariationSettings: "'FILL' 1" }}>sync</span>
+                                </span>
                               </div>
                             </div>
-                            <h4 className="font-sans text-xs font-bold text-on-surface truncate">{pl.name}</h4>
-                            <p className="font-mono text-[9px] text-on-surface-variant/70 mt-0.5">{pl.tracksCount} Tracks • {pl.genre}</p>
-                          </div>
+                            <span className="block text-sm font-medium text-on-surface truncate">{pl.name}</span>
+                            <span className="block text-xs text-on-surface-variant mt-0.5">{pl.tracksCount} songs{pl.genre ? ` · ${pl.genre}` : ''}</span>
+                          </button>
                         ))}
                       </div>
                     )}

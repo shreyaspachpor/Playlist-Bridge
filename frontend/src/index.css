@@ -239,6 +239,10 @@
   line-height: 1;
 }
 
+/* Genre band: listed twice, so -50% lands on an identical frame. */
+@keyframes marquee-x { to { transform: translateX(-50%); } }
+.genre-marquee { animation: marquee-x 70s linear infinite; }
+
 /* Hero photo wall: each column holds its photos twice, so -50% lands on an identical frame. */
 @keyframes wall-up { from { transform: translateY(0); } to { transform: translateY(-50%); } }
 @keyframes wall-down { from { transform: translateY(-50%); } to { transform: translateY(0); } }

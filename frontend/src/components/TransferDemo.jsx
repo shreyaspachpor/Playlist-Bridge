@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m, useInView, useReducedMotion } from 'motion/react';
 import { SpotifyLogo, YouTubeMusicLogo } from './ui/BrandLogos';
-import Glass from './ui/Glass';
+import GlassPanel from './ui/GlassPanel';
 
 const SONGS = [
   { title: 'Blinding Lights', artist: 'The Weeknd', time: '3:20', cover: 'stage-lights' },
@@ -64,10 +64,7 @@ export default function TransferDemo({ glassBackdrop, glassLive = false }) {
   const progress = Math.min(step, SONGS.length) / SONGS.length;
 
   return (
-    <div ref={ref} data-glass-host className="w-full rounded-3xl border border-white/15 bg-surface/80 text-left shadow-2xl backdrop-blur-xl">
-      {glassBackdrop && (
-        <Glass material="clear" backdrop={glassBackdrop} live={glassLive} swell={false} pull={false} tint={0.78} blur={10} />
-      )}
+    <GlassPanel ref={ref} backdrop={glassBackdrop} live={glassLive} className="w-full text-left">
       <div className="flex items-center justify-between gap-3 border-b border-outline-variant px-5 py-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <SpotifyLogo className="size-5 shrink-0 text-spotify" />
@@ -120,6 +117,6 @@ export default function TransferDemo({ glassBackdrop, glassLive = false }) {
           {added} of {SONGS.length} added
         </span>
       </div>
-    </div>
+    </GlassPanel>
   );
 }
