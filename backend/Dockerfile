@@ -28,5 +28,5 @@ EXPOSE 5000
 RUN useradd -m appuser && chown -R appuser:appuser /app
 USER appuser
 
-# Run the FastAPI application
-CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "5000"]
+# Run the FastAPI application on the port the platform injects (Render sets PORT)
+CMD ["sh", "-c", "uvicorn server:app --host 0.0.0.0 --port ${PORT:-5000} --proxy-headers --forwarded-allow-ips='*'"]

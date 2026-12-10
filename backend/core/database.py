@@ -24,7 +24,7 @@ else:
 
     # URL-encode the password part if it contains special characters like '@'
     if DATABASE_URL.startswith("postgresql://"):
-        from urllib.parse import quote_plus
+        from urllib.parse import quote_plus, unquote
         try:
             prefix = "postgresql://"
             rest = DATABASE_URL[len(prefix):]
@@ -33,11 +33,15 @@ else:
                 creds, host_part = rest.rsplit("@", 1)
                 if ":" in creds:
                     username, password = creds.split(":", 1)
-                    # Encode password while leaving username intact
-                    encoded_password = quote_plus(password)
+                    # unquote first so an already-encoded password (as Supabase gives it) is not double-encoded
+                    encoded_password = quote_plus(unquote(password))
                     DATABASE_URL = f"{prefix}{username}:{encoded_password}@{host_part}"
         except Exception:
             pass
+
+    if ".supabase.co" in DATABASE_URL and "pooler.supabase.com" not in DATABASE_URL:
+        # Supabase direct hosts are IPv6-only; Render has no outbound IPv6, so connections fail with "Network is unreachable".
+        logging.getLogger("server").error("DATABASE_URL uses Supabase's direct host. On Render use the Supavisor pooler URL (*.pooler.supabase.com) instead.")
 
 # SQLite requirements (disable thread check for multiple fast queries)
 connect_args = {}
@@ -46,7 +50,9 @@ if DATABASE_URL.startswith("sqlite"):
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args=connect_args
+    connect_args=connect_args,
+    # Render free instances sleep and Supabase drops idle connections: check before use, recycle stale ones.
+    **({} if DATABASE_URL.startswith("sqlite") else {"pool_pre_ping": True, "pool_recycle": 300}),
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -66,6 +72,9 @@ logger = logging.getLogger("server")
 
 # Load or generate encryption key
 ENCRYPTION_KEY = os.getenv("FERNET_KEY") or os.getenv("ENCRYPTION_KEY")
+if not ENCRYPTION_KEY and os.getenv("RENDER"):
+    # Render's disk is ephemeral: a generated key would change on every restart and make every stored token unreadable.
+    raise RuntimeError("FERNET_KEY is not set. Generate one with: python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\" and add it in Render > Environment.")
 if not ENCRYPTION_KEY:
     key_file = os.path.join(os.path.dirname(__file__), ".encryption_key")
     if os.path.exists(key_file):
@@ -132,7 +141,7 @@ def startup_db():
 
     logger.info("Initializing relational database tables...")
 
-    database.Base.metadata.create_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
 
     
 

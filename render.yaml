@@ -1,0 +1,31 @@
+# Mirrors the live "Playlist-Bridge" Render service (native Python runtime, deploys on pushes touching backend/).
+services:
+  - type: web
+    name: Playlist-Bridge
+    runtime: python
+    rootDir: backend
+    plan: free
+    region: oregon
+    branch: master
+    buildFilter:
+      paths: ["backend/**"]
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn server:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /api/health
+    envVars:
+      - key: FERNET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        value: https://playlist-bridge-three.vercel.app
+      - key: SPOTIFY_CLIENT_ID
+        sync: false
+      - key: SPOTIFY_CLIENT_SECRET
+        sync: false
+      - key: SPOTIFY_REDIRECT_URI
+        sync: false
+      - key: YOUTUBE_CLIENT_ID
+        sync: false
+      - key: YOUTUBE_CLIENT_SECRET
+        sync: false

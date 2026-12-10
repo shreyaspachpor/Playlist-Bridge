@@ -1,15 +1,14 @@
-import base64  # add to your existing imports at the top
 import logging
 import os
 
-from fastapi import FastAPI
+from dotenv import load_dotenv
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
+load_dotenv()
+
 logger = logging.getLogger("server")
-app = FastAPI(title="PlaylistBridge API Server")
 limiter = Limiter(key_func=get_remote_address, enabled=False)
-app.state.limiter = limiter
 FRONTEND_URL = os.getenv("FRONTEND_URL", "https://127.0.0.1:5173").strip()
 origins = [
     "https://127.0.0.1:5173",
@@ -18,6 +17,8 @@ origins = [
     "https://localhost:3000",
     "https://playlist-bridge-three.vercel.app",
 ]
+# FRONTEND_URL may hold several comma-separated origins (e.g. a Vercel preview URL)
+ALLOWED_ORIGINS = list(dict.fromkeys(origins + [o.strip().rstrip("/") for o in FRONTEND_URL.split(",") if o.strip()]))
 SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID", "").strip()
 SPOTIFY_CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET", "").strip()
 SPOTIFY_REDIRECT_URI = os.getenv("SPOTIFY_REDIRECT_URI", "https://localhost:5173/spotify-callback.html").strip()

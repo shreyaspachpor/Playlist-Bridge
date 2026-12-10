@@ -1,4 +1,4 @@
-import base64  # add to your existing imports at the top
+import asyncio
 import re
 import uuid
 from typing import List, Optional
@@ -14,7 +14,10 @@ from models import models
 
 router = APIRouter()
 from core.config import *
-from core.security import get_session_user
+from core.security import get_session_user, is_spotify_sandbox, is_youtube_sandbox
+from services.matching_engine import calculate_match_score, parse_duration_to_seconds
+from services.spotify_service import get_valid_spotify_token
+from services.youtube_service import get_valid_youtube_token
 from models import models, schemas
 from models.schemas import *
 
@@ -48,21 +51,24 @@ async def match_and_add_track(req: MatchTrackRequest, request: Request, db: Sess
         }
         
         from ytmusicapi import YTMusic
-        yt = YTMusic() # Unauthenticated to search YouTube Music catalog without 400 Bad Request
         query = f"{req.title} {req.artist}"
         logger.info(f"Searching YouTube Music via ytmusicapi for query: '{query}'")
-        
-        try:
-            results = yt.search(query, filter="songs")
-        except Exception:
-            results = []
-            
-        if not results:
+
+        def search_ytmusic():
+            yt = YTMusic() # Unauthenticated to search YouTube Music catalog without 400 Bad Request
             try:
-                results = yt.search(query)
-                results = [r for r in results if r.get("resultType") in ["song", "video"]]
+                found = yt.search(query, filter="songs")
             except Exception:
-                results = []
+                found = []
+            if not found:
+                try:
+                    found = [r for r in yt.search(query) if r.get("resultType") in ["song", "video"]]
+                except Exception:
+                    found = []
+            return found
+
+        # ytmusicapi is blocking; run it off the event loop so one search doesn't stall every other request
+        results = await asyncio.to_thread(search_ytmusic)
                 
         if not results:
             return {
@@ -580,7 +586,7 @@ async def resolve_history_track(
         from sqlalchemy import func
 
         # Find matching record in db with eager loading of tracks
-        history = db.query(models.TransferHistory).options(joinedload(models.TransferHistory.tracks)).filter(models.TransferHistory.id == history_id).first()
+        history = db.query(models.TransferHistory).options(joinedload(models.TransferHistory.tracks)).filter(models.TransferHistory.id == history_id, models.TransferHistory.user_id == user.id).first()
         if not history:
             raise HTTPException(status_code=404, detail="Migration history report not found.")
             

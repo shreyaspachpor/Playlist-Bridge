@@ -13,7 +13,10 @@ from models import models
 
 router = APIRouter()
 from core.config import *
-from core.security import get_session_user
+from core.security import get_session_user, is_spotify_sandbox, is_youtube_sandbox
+from services.matching_engine import parse_iso8601_duration, parse_youtube_title
+from services.spotify_service import get_valid_spotify_token
+from services.youtube_service import get_valid_youtube_token
 from models import models, schemas
 from models.schemas import *
 
@@ -204,7 +207,7 @@ async def get_playlist_tracks(playlist_id: str, request: Request, db: Session = 
     token = get_valid_spotify_token(user, db)
 
     # Check cache first
-    cached_tracks = cache_get(f"tracks:{playlist_id}")
+    cached_tracks = cache_get(f"tracks:{user.id}:{playlist_id}")
     if cached_tracks:
         logger.info(f"Serving tracks for playlist {playlist_id} from cache.")
         return cached_tracks
@@ -278,7 +281,7 @@ async def get_playlist_tracks(playlist_id: str, request: Request, db: Session = 
                 break
                 
         # Write to cache
-        cache_set(f"tracks:{playlist_id}", tracks_list, expire_seconds=300)
+        cache_set(f"tracks:{user.id}:{playlist_id}", tracks_list, expire_seconds=300)
         return tracks_list
 
 
@@ -299,7 +302,7 @@ async def get_youtube_playlist_items(playlist_id: str, request: Request, db: Ses
                 return pl["tracks"]
         return []
 
-    cache_key = f"youtube_tracks:{playlist_id}"
+    cache_key = f"youtube_tracks:{user.id}:{playlist_id}"
     cached = cache_get(cache_key)
     if cached:
         return cached

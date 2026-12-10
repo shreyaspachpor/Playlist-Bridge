@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+*.db
+.encryption_key
+core/.encryption_key
+oauth.json
+.env
+.pytest_cache/

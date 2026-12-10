@@ -59,7 +59,7 @@
           window.opener.postMessage({
             type: "SPOTIFY_AUTH_ERROR",
             error: oauthError
-          }, "*");
+          }, window.location.origin);
         }
         return;
       }
@@ -77,7 +77,7 @@
                 session_id: session_id,
                 username: username,
                 profile_image: urlParams.get("profile_image") || null
-              }, "*");
+              }, window.location.origin);
               
               // Close popup
               window.close();

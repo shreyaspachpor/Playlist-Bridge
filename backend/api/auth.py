@@ -14,7 +14,9 @@ from models import models
 
 router = APIRouter()
 from core.config import *
-from core.security import get_session_user
+from core.security import get_session_user, is_spotify_sandbox, is_youtube_sandbox
+from services.spotify_service import exchange_spotify_auth_code, fetch_spotify_profile, get_valid_spotify_token
+from services.youtube_service import sync_youtube_oauth_file
 from models import models
 
 

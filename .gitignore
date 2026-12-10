@@ -30,3 +30,8 @@ oauth.json
 venv/
 __pycache__/
 *.pyc
+
+# Secrets
+.encryption_key
+backend/core/.encryption_key
+.pytest_cache/
