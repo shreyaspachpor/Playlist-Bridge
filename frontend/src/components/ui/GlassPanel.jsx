@@ -1,26 +1,12 @@
-import { useEffect, useRef } from 'react';
-import Glass from './Glass';
-
-// A card that becomes clear liquid glass over `backdrop` (a selector of the element behind it).
-// Until WebGL draws, and where it can't, the frosted CSS look below stays.
-// `live`: the backdrop is moving. The glass then re-reads it a few times a second. Its own `live`
-// mode re-reads every frame, which cost a quarter of the main thread and made Chrome lag;
-// under this much tint and blur a 400 ms old picture looks the same.
-const REFRESH_MS = 400;
-
-export default function GlassPanel({ ref, backdrop, live = false, className = '', children }) {
-  const own = useRef(null);
-  const host = ref ?? own;
-
-  useEffect(() => {
-    if (!live) return;
-    const id = setInterval(() => host.current?.dispatchEvent(new Event('glass-measure')), REFRESH_MS);
-    return () => clearInterval(id);
-  }, [live, host]);
-
+// A smoked glass card for the dark photo stages: tinted fill, a sheen and a lit top edge.
+// Plain CSS with no backdrop-filter: over drifting photos a live blur is redone every frame, and
+// the WebGL liquid glass re-reads the page in JavaScript. Both made Chrome lag.
+export default function GlassPanel({ ref, className = '', children }) {
   return (
-    <div ref={host} data-glass-host className={`rounded-3xl border border-white/15 bg-surface/80 shadow-2xl backdrop-blur-xl ${className}`}>
-      <Glass material="clear" backdrop={backdrop} swell={false} pull={false} tint={0.78} blur={10} />
+    <div
+      ref={ref}
+      className={`rounded-3xl border border-white/15 bg-neutral-900/90 bg-linear-to-b from-white/[0.07] to-transparent shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_30px_60px_-20px_rgb(0_0_0/0.6)] ${className}`}
+    >
       {children}
     </div>
   );

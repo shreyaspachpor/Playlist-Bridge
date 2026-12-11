@@ -881,6 +881,8 @@ export default function App() {
     : 0;
   const totalHoursSaved = Math.round(totalSongsMigrated * 0.5 * 10) / 10;
 
+  const firstPlaylist = playlistsList.find((p) => p.id === onboardingSelectedIds[0]) || playlistsList[0];
+
   return (
     <div className="min-h-screen text-on-surface bg-background flex flex-col">
       
@@ -1019,7 +1021,7 @@ export default function App() {
       )}
 
       {/* Header bar */}
-      <nav className="fixed top-0 w-full z-50 border-b border-outline-variant bg-background/75 backdrop-blur-xl backdrop-saturate-150">
+      <nav className="fixed top-0 w-full z-50 border-b border-outline-variant bg-background/95">
         <div className="flex justify-between items-center gap-4 px-5 md:px-6 h-16 max-w-container-max mx-auto">
           <button
             type="button"
@@ -1141,7 +1143,7 @@ export default function App() {
                 <div
                 className="animate-in fade-in slide-in-from-bottom-3 duration-700 ease-out" style={{ animationDelay: '200ms', animationFillMode: 'both' }}>
                   <PhotoStage id="hero-stage" className="px-4 py-10 sm:px-8 sm:py-14">
-                    {(moving) => <TransferDemo glassBackdrop="#hero-stage" glassLive={moving} />}
+                    <TransferDemo />
                   </PhotoStage>
                 </div>
               </div>
@@ -1229,8 +1231,7 @@ export default function App() {
               </ol>
 
               <PhotoStage id="onboarding-stage" className="px-4 py-10 sm:px-10 sm:py-16">
-                {(moving) => (
-              <GlassPanel backdrop="#onboarding-stage" live={moving} className="mx-auto max-w-xl p-7 md:p-10 min-h-[440px] flex flex-col justify-center">
+              <GlassPanel className="mx-auto max-w-xl p-7 md:p-10 min-h-[440px] flex flex-col justify-center">
                 {onboardingStep === 1 && (
                   <div key="s1" className="flex flex-col items-center text-center animate-in fade-in slide-in-from-bottom-4 duration-500">
                     <span className="relative mb-7 grid size-20 place-items-center rounded-full bg-spotify text-black">
@@ -1437,9 +1438,7 @@ export default function App() {
                   </div>
                 )}
 
-                {onboardingStep === 4 && (() => {
-                  const firstPlaylist = playlistsList.find(p => p.id === onboardingSelectedIds[0]) || playlistsList[0];
-                  return (
+                {onboardingStep === 4 && (
                     <div key="s4" className="flex flex-col items-center text-center animate-in fade-in slide-in-from-bottom-4 duration-500">
                       <div className="mb-8"><ConnectVisual /></div>
                       <h2 className="text-2xl md:text-3xl font-semibold tracking-[-0.02em]">Both accounts connected</h2>
@@ -1459,10 +1458,8 @@ export default function App() {
                         </button>
                       </div>
                     </div>
-                  );
-                })()}
-              </GlassPanel>
                 )}
+              </GlassPanel>
               </PhotoStage>
             </div>
           </main>

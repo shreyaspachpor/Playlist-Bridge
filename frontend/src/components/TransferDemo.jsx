@@ -45,8 +45,7 @@ function Status({ state }) {
   );
 }
 
-// `glassBackdrop`: selector of the element the glass card bends (the photo wall behind it).
-export default function TransferDemo({ glassBackdrop, glassLive = false }) {
+export default function TransferDemo() {
   const ref = useRef(null);
   const inView = useInView(ref, { margin: '-80px' });
   const reduce = useReducedMotion();
@@ -64,7 +63,7 @@ export default function TransferDemo({ glassBackdrop, glassLive = false }) {
   const progress = Math.min(step, SONGS.length) / SONGS.length;
 
   return (
-    <GlassPanel ref={ref} backdrop={glassBackdrop} live={glassLive} className="w-full text-left">
+    <GlassPanel ref={ref} className="w-full text-left">
       <div className="flex items-center justify-between gap-3 border-b border-outline-variant px-5 py-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <SpotifyLogo className="size-5 shrink-0 text-spotify" />
