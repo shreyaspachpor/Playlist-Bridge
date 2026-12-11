@@ -21,6 +21,16 @@ from models import models, schemas
 from models.schemas import *
 
 
+
+def spotify_refusal(response: httpx.Response, action: str) -> HTTPException:
+    """Spotify's own reason (an expired token, the app owner's Premium lapsing) is what the user can act on."""
+    logger.error(f"Spotify could not {action}: {response.text}")
+    try:
+        reason = response.json()["error"]["message"]
+    except Exception:
+        reason = f"HTTP {response.status_code}"
+    return HTTPException(status_code=response.status_code, detail=f"Spotify refused to {action}: {reason}")
+
 @router.get("/api/spotify/playlists", response_model=List[schemas.Playlist])
 @limiter.limit("60/minute")
 async def get_spotify_playlists(
@@ -49,8 +59,7 @@ async def get_spotify_playlists(
     async with httpx.AsyncClient(timeout=15.0) as client:
         response = await client.get(spotify_api_url, headers=headers)
         if response.status_code != 200:
-            logger.error(f"Spotify API Error: {response.text}")
-            raise HTTPException(status_code=response.status_code, detail="Failed to fetch playlists from Spotify.")
+            raise spotify_refusal(response, "list your playlists")
             
         api_data = response.json()
         playlist_list = []
@@ -223,8 +232,7 @@ async def get_playlist_tracks(playlist_id: str, request: Request, db: Session = 
         while current_url:
             response = await client.get(current_url, headers=headers)
             if response.status_code != 200:
-                logger.error(f"Spotify tracks endpoint failure: {response.text}")
-                raise HTTPException(status_code=response.status_code, detail="Failed to fetch tracks.")
+                raise spotify_refusal(response, "read this playlist's songs")
                 
             tracks_data = response.json()
             items = tracks_data.get("items", [])

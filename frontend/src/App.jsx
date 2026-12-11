@@ -58,7 +58,7 @@ export default function App() {
   const [isCmdPaletteOpen, setIsCmdPaletteOpen] = useState(false);
 
   // Authentication Credentials
-  const [spotifyUsername, setSpotifyUsername] = useState('Guest');
+  const [spotifyUsername, setSpotifyUsername] = useState('');
   const [spotifyProfileImage, setSpotifyProfileImage] = useState(null);
   const [connectedServices, setConnectedServices] = useState({
     spotify: false,
@@ -182,7 +182,7 @@ export default function App() {
   }, [sessionData, isSessionLoading]);
 
   // 1. Fetch user playlists (from Redis cache or Spotify API via backend)
-  const { data: serverPlaylists, isLoading: isPlaylistsLoading } = useQuery({
+  const { data: serverPlaylists, isLoading: isPlaylistsLoading, error: playlistsError } = useQuery({
     queryKey: ['playlists'],
     queryFn: async () => {
       if (!sessionData?.spotify_connected) return [];
@@ -190,9 +190,8 @@ export default function App() {
       return res.data;
     },
     enabled: !!sessionData?.spotify_connected && activeRoute !== 'landing',
-    onError: () => {
-      triggerNotification("Failed to fetch playlists from Spotify API.", "error");
-    }
+    // Retry only network and server errors: a refusal from Spotify (401/403) won't change in seconds.
+    retry: (count, err) => (err.response?.status ?? 500) >= 500 && count < 2,
   });
 
   const playlistsList = sessionData?.spotify_connected ? (serverPlaylists || []) : [];
@@ -473,7 +472,7 @@ export default function App() {
     localStorage.removeItem('spotify_profile_image');
     localStorage.removeItem('youtube_connected');
     localStorage.setItem('playlistbridge_connections', JSON.stringify({ spotify: false, youtubeMusic: false }));
-    setSpotifyUsername('Guest');
+    setSpotifyUsername('');
     setSpotifyProfileImage(null);
     setConnectedServices({ spotify: false, youtubeMusic: false, appleMusic: false, tidal: false });
     queryClient.invalidateQueries({ queryKey: ['playlists'] });
@@ -882,6 +881,10 @@ export default function App() {
   const totalHoursSaved = Math.round(totalSongsMigrated * 0.5 * 10) / 10;
 
   const firstPlaylist = playlistsList.find((p) => p.id === onboardingSelectedIds[0]) || playlistsList[0];
+  // Spotify's own reason (e.g. the app owner's Premium lapsed), shown wherever Spotify playlists would be.
+  const spotifyError = playlistsError ? playlistsError.response?.data?.detail || 'Spotify playlists could not be loaded.' : null;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   return (
     <div className="min-h-screen text-on-surface bg-background flex flex-col">
@@ -1389,6 +1392,7 @@ export default function App() {
                     <div className="text-center">
                       <h2 className="text-2xl md:text-3xl font-semibold tracking-[-0.02em]">Choose playlists to move</h2>
                       <p className="mt-2 text-[15px] text-on-surface-variant">Pick one or more of your Spotify playlists.</p>
+                      {spotifyError && <p role="alert" className="mt-5 rounded-2xl border border-error/40 bg-error-container px-4 py-3 text-sm text-error">{spotifyError}</p>}
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[300px] overflow-y-auto p-1 my-6 custom-scrollbar">
@@ -1474,18 +1478,15 @@ export default function App() {
                   <div className="size-11 rounded-full bg-surface-container-highest overflow-hidden border border-outline-variant flex items-center justify-center shrink-0">
                     {spotifyProfileImage ? (
                       <img loading="lazy" decoding="async" src={spotifyProfileImage} alt="" className="w-full h-full object-cover" />
+                    ) : spotifyUsername ? (
+                      <span className="font-semibold text-sm text-on-surface">{spotifyUsername.charAt(0).toUpperCase()}</span>
                     ) : (
-                      <span className="font-semibold text-sm text-on-surface">{(spotifyUsername || '?').charAt(0).toUpperCase()}</span>
+                      <SpotifyLogo className="size-5 text-spotify" />
                     )}
                   </div>
                   <div>
-                    <p className="text-sm text-on-surface-variant">
-                      {(() => {
-                        const hr = new Date().getHours();
-                        return hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
-                      })()}
-                    </p>
-                    <h1 className="text-2xl font-semibold tracking-[-0.02em] text-on-surface">{spotifyUsername ? spotifyUsername.split(' ')[0] : 'there'}</h1>
+                    {spotifyUsername && <p className="text-sm text-on-surface-variant">{greeting}</p>}
+                    <h1 className="text-2xl font-semibold tracking-[-0.02em] text-on-surface">{spotifyUsername ? spotifyUsername.split(' ')[0] : greeting}</h1>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1578,7 +1579,7 @@ export default function App() {
                                 triggerNotification("Playlists refreshed successfully!");
                               } catch (err) {
                                 console.error(err);
-                                triggerNotification("Failed to refresh playlists.", "error");
+                                triggerNotification(err.response?.data?.detail || "Failed to refresh playlists.", "error");
                               }
                             }}
                             className="flex items-center gap-1.5 px-4 py-2.5 bg-surface-container-low hover:bg-surface-container-high border border-outline-variant text-on-surface font-sans text-xs font-semibold rounded-full transition-colors active:scale-95"
@@ -1601,6 +1602,10 @@ export default function App() {
                         </div>
                       </div>
                     </div>
+
+                    {spotifyError && transferDirection === 'spotify_to_youtube' && (
+                      <p role="alert" className="mb-6 rounded-2xl border border-error/40 bg-error-container px-4 py-3 text-sm text-error">{spotifyError}</p>
+                    )}
 
                     {(isPlaylistsLoading && transferDirection === 'spotify_to_youtube') || (isYtPlaylistsLoading && transferDirection === 'youtube_to_spotify') ? (
                       <div className="text-center py-20 text-on-surface-variant">
