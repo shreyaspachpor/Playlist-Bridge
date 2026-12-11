@@ -12,6 +12,7 @@ import Glass from './components/ui/Glass';
 import Tabs from './components/ui/Tabs';
 import ThemeToggle from './components/ui/ThemeToggle';
 import { SpotifyLogo, YouTubeMusicLogo } from './components/ui/BrandLogos';
+import BrandMark from './components/ui/BrandMark';
 import Artwork from './components/ui/Artwork';
 
 // Only needed after the user acts, so they load on demand instead of in the first bundle.
@@ -1023,12 +1024,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveRoute('landing')}
-            className="flex items-center gap-2 text-[15px] font-semibold tracking-tight text-on-surface rounded-md"
+            className="brand-link flex items-center gap-2 text-[15px] font-semibold tracking-tight text-on-surface rounded-md"
           >
-            <span className="flex -space-x-1.5" aria-hidden="true">
-              <SpotifyLogo className="size-5 text-spotify" />
-              <YouTubeMusicLogo className="size-5 text-youtube ring-2 ring-background rounded-full" />
-            </span>
+            <BrandMark className="size-7" />
             PlaylistBridge
           </button>
 
@@ -2340,7 +2338,7 @@ export default function App() {
 
       <footer className="w-full border-t border-outline-variant">
         <div className="flex flex-col sm:flex-row justify-between items-center gap-3 px-5 md:px-6 py-8 max-w-container-max mx-auto text-sm text-on-surface-variant">
-          <span>© {new Date().getFullYear()} PlaylistBridge</span>
+          <span className="flex items-center gap-2"><BrandMark className="size-5 text-on-surface" />© {new Date().getFullYear()} PlaylistBridge</span>
           <span>Not affiliated with Spotify or YouTube.</span>
         </div>
       </footer>

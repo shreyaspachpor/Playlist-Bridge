@@ -91,7 +91,7 @@ export function ReviewVisual() {
       <div className="flex items-center gap-3">
         <img src="/img/covers/small-stage.webp" alt="" width="40" height="40" loading="lazy" decoding="async" className="size-10 rounded-lg object-cover" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">Rare Remix (Live 1994)</p>
+          <p className="truncate text-sm font-medium">Dil Se Re (Live)</p>
           <div className="relative mt-0.5 h-5">
             <m.span variants={fadeOut} className="absolute left-0 rounded-full border border-error/40 bg-error-container px-2 text-xs text-error">Needs review</m.span>
             <m.span variants={fadeIn} className="absolute left-0 inline-flex items-center gap-1 text-xs font-medium text-on-surface">
@@ -101,7 +101,7 @@ export function ReviewVisual() {
         </div>
       </div>
       <div className="mt-3 space-y-1.5">
-        {['Rare Remix (Live) · 5:09', 'Rare Remix (Remastered) · 4:58'].map((alt, i) => (
+        {['Dil Se Re (Live in Concert) · 6:38', 'Dil Se Re · 6:44'].map((alt, i) => (
           <m.div
             key={alt}
             variants={{

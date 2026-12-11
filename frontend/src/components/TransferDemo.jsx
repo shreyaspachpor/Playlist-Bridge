@@ -4,12 +4,12 @@ import { SpotifyLogo, YouTubeMusicLogo } from './ui/BrandLogos';
 import GlassPanel from './ui/GlassPanel';
 
 const SONGS = [
-  { title: 'Blinding Lights', artist: 'The Weeknd', time: '3:20', cover: 'stage-lights' },
-  { title: 'Lag Ja Gale', artist: 'Lata Mangeshkar', time: '3:50', cover: 'vintage-mic' },
-  { title: 'Levitating', artist: 'Dua Lipa', time: '3:23', cover: 'dj-decks' },
-  { title: 'Rare Remix (Live 1994)', artist: 'Unknown Artist', time: '5:12', cover: 'small-stage', miss: true },
-  { title: 'As It Was', artist: 'Harry Styles', time: '2:47', cover: 'cassette' },
-  { title: 'Heat Waves', artist: 'Glass Animals', time: '3:58', cover: 'orange-crowd' },
+  { title: 'Espresso', artist: 'Sabrina Carpenter', time: '2:55', cover: 'dj-decks' },
+  { title: 'Kesariya', artist: 'Arijit Singh', time: '4:28', cover: 'stage-lights' },
+  { title: 'Dreams', artist: 'Fleetwood Mac', time: '4:14', cover: 'cassette' },
+  { title: 'Dil Se Re (Live)', artist: 'A. R. Rahman', time: '6:41', cover: 'small-stage', miss: true },
+  { title: 'Pasoori', artist: 'Ali Sethi, Shae Gill', time: '3:44', cover: 'orange-crowd' },
+  { title: 'Chura Liya Hai Tumne', artist: 'Asha Bhosle, Mohammed Rafi', time: '4:34', cover: 'vintage-mic' },
 ];
 const STEP_MS = 900;
 const HOLD_MS = 2600;
@@ -68,11 +68,11 @@ export default function TransferDemo({ glassBackdrop, glassLive = false }) {
       <div className="flex items-center justify-between gap-3 border-b border-outline-variant px-5 py-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <SpotifyLogo className="size-5 shrink-0 text-spotify" />
-          <span className="truncate text-sm font-semibold">Summer Hits</span>
+          <span className="truncate text-sm font-semibold">Road Trip</span>
         </div>
         <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-on-surface-variant" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="truncate text-sm font-semibold">Summer Hits</span>
+          <span className="truncate text-sm font-semibold">Road Trip</span>
           <YouTubeMusicLogo className="size-5 shrink-0 text-youtube" />
         </div>
       </div>
